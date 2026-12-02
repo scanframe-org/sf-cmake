@@ -59,14 +59,20 @@ if (CPACK_GENERATOR STREQUAL "DEB")
 		file(WRITE "${SF_BINARY_DIR}/.sf/debian/control" "Source: dummy\nPackage: dummy\n")
 		# Process each output file.
 		foreach (_path IN LISTS _ComponentOutputPaths)
+			# Assemble the command.
+			set(_Command "dpkg-shlibdeps" "--ignore-missing-info" "-O" "${_path}")
 			# Run dpkg-shlibdeps
 			execute_process(
-				COMMAND dpkg-shlibdeps --ignore-missing-info -O "${_path}"
+				COMMAND ${_Command}
 				WORKING_DIRECTORY "${SF_BINARY_DIR}/.sf"
 				OUTPUT_VARIABLE _ShLibs
-				ERROR_VARIABLE _IgnoreThis
-				COMMAND_ERROR_IS_FATAL ANY
+				RESULT_VARIABLE _ExitCode
+				ERROR_VARIABLE _ErrorText
 			)
+			# Check for errors.
+			if (NOT _ExitCode EQUAL 0)
+				message(FATAL_ERROR "! Failed executing: ${_Command}\n${_ErrorText}")
+			endif ()
 			get_filename_component(_filename "${_path}" NAME)
 			# Extract dependency string.
 			string(REGEX MATCH "shlibs:Depends=(.*)" _ "${_ShLibs}")

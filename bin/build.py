@@ -2275,11 +2275,12 @@ This ignores the options: --platform'
 			help=f"Platform part forming the Docker image (default: '{default_platform}').")
 		parser.add_argument("-H", "--headless", action="store_true", dest="flag_headless", default=False,
 			help=f"Do not pass the X11 display and audio to the container.")
-		parser.add_argument("-b", "--build-dir", dest="build_dir", default="prj", choices=["prj", "tmp", "ntv", "mem"],
+		parser.add_argument("-b", "--build-dir", dest="build_dir", default="prj", choices=["vol", "prj", "tmp", "ntv", "mem"],
 			help="""Mount for the build directory.
 Choices are:
-  ntv  - Same as the host and no mount made for the container.
   prj  - Mount in the project directory as a subdirectory from 'cmake-build' named as docker image used.
+  ntv  - Same as the host and no mount made for the container.
+  vol  - Mount a docker tmpfs volume.
   tmp  - Mount in the operating systems's temporary directory.
   mem  - Mount a docker tmpfs in memory.
 """)
@@ -2363,25 +2364,31 @@ Choices are:
 				docker_opts += ["--device", "/dev/dri"]
 		# Map the project root directory.
 		docker_opts += ["--volume", f"{RUN_DIR}:/mnt/project/{PROJECT_SUBDIR}:rw"]
+		# Initialize the build directory variable which is also a flag
 		build_dir: str = ""
-		# Configure a specific build directory volume if requested.
-		if args.build_dir == "tmp":
+		# Do not use a build directory override.
+		if args.build_dir == "ntv":
+			pass
+		# Use a directory in '/tmp' as the build directory.
+		elif args.build_dir == "tmp":
 			build_dir = os.path.join("/tmp", "cmake-build", PROJECT_SUBDIR)
-			if sys.platform == "win32":
-				build_dir = os.path.join(RUN_ENV.get("TEMP", r"C:\TEMP"), "cmake-build", PROJECT_SUBDIR)
+		# Use the project itself for the build directory using an additional 'docker' subdirectory.
 		elif args.build_dir == "prj":
 			build_dir = os.path.join(RUN_DIR, "cmake-build")
-		if args.build_dir == "vol":
-			# Mount a Docker volume.
+		# Mount a Docker volume as the build directory.
+		elif args.build_dir == "vol":
 			docker_opts += ["--mount", f"type=volume,source=cmake-build,target=/mnt/project/{PROJECT_SUBDIR}/cmake-build"]
+		# Use a memory mount for the build directory.
 		elif args.build_dir == "mem":
 			# Mount a Docker temporary filesystem in memory with a maximum of 2GB.
 			docker_opts += ["--mount",
 				f"type=tmpfs,destination=/mnt/project/{PROJECT_SUBDIR}/cmake-build,tmpfs-size=2G,tmpfs-mode=1777"]
-		# Otherwise use the volume option.
-		elif len(build_dir):
-			os.path.join(build_dir, f"docker-{args.platform}-{qt_ver}".strip("-"))
+		# Check the length of the build directory meant as a flag.
+		if len(build_dir):
+			# Add a subdirectory to the build directory comprised of the platform and Qt version.
+			build_dir = os.path.join(build_dir, f"docker-{args.platform}-{qt_ver}".strip("-"))
 			logger.info(f"# Build Dir: [{PROJECT_SUBDIR}] {build_dir}")
+			# Make sure the build directory exists for mounting the volume.
 			os.makedirs(build_dir, exist_ok=True)
 			docker_opts += ["--volume", f"{build_dir}:/mnt/project/{PROJECT_SUBDIR}/cmake-build:rw"]
 		# Set the working directory within the container.
@@ -3328,13 +3335,13 @@ def main() -> int:
 	arguments = sys.argv[1:]
 	# Register the commands.
 	std_cmd: SubCommand = SubCommandNative().register()
-	# Only when not in Windows
+	# Only when not in Windows register some subcommands.
 	if sys.platform != "win32":
 		# And also not in 'Wine' register the command only for an x86_64 architecture.
 		if not is_wine() and platform.processor() == "x86_64":
 			SubCommandWine().register()
-		# And also not in Docker register the command.
-		if not is_docker() and sys.platform != "win32":
+		# And also not in Docker register the subcommand.
+		if not is_docker():
 			SubCommandDocker().register()
 	# Register unconditional commands.
 	SubCommandInstall().register()

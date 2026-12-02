@@ -139,6 +139,21 @@
 			]
 		},
 		{
+			"name": "ga-debug-deb",
+			"hidden": false,
+			"displayName": "Debug GA (DEB only)",
+			"description": "GA Debian package debug.",
+			"inherits": [
+				".pack",
+				".lnx-only"
+			],
+			"configurePreset": "ga-debug",
+			"packageDirectory": "/tmp/$env{USER}-cpack/gnu",
+			"generators": [
+				"DEB"
+			]
+		},
+		{
 			"name": "gnu-debug-tgz",
 			"hidden": false,
 			"displayName": "Debug GNU (TGZ only)",

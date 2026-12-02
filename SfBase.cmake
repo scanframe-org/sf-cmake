@@ -134,6 +134,23 @@ function(Sf_GetSubDirectories _VarOut _Directory)
 	set(${_VarOut} ${_list} PARENT_SCOPE)
 endfunction()
 
+##!
+# Sets <out_var> to TRUE if both paths have a common base directory.
+# @param _Path1 First path to compare.
+# @param _Path2 Second path to compare.
+#
+function(Sf_HasCommonBaseDir _OutVar _Path1 _Path2)
+	cmake_path(ABSOLUTE_PATH _Path1 NORMALIZE OUTPUT_VARIABLE _dir1)
+	cmake_path(ABSOLUTE_PATH _Path2 NORMALIZE OUTPUT_VARIABLE _dir2)
+	string(REGEX MATCH "^/[^/]+" _dir1 "${_dir1}")
+	string(REGEX MATCH "^/[^/]+" _dir2 "${_dir2}")
+	if(_dir1 STREQUAL _dir2)
+		set(${_OutVar} TRUE PARENT_SCOPE)
+	else()
+		set(${_OutVar} FALSE PARENT_SCOPE)
+	endif()
+endfunction()
+
 ##
 # Reads a value from an ini-file.
 #
@@ -1483,8 +1500,14 @@ function(Sf_SetRunPath)
 			Sf_IsQtLinked("${_target}" _qt_linked)
 			if (_qt_linked)
 				Sf_GetQtVersionLibraryDirectory(_qt_lib_dir)
-				cmake_path(RELATIVE_PATH _qt_lib_dir BASE_DIRECTORY "${_output_dir}" OUTPUT_VARIABLE _qt_rel_dir)
-				list(APPEND _rpath_build "\$ORIGIN/${_qt_rel_dir}")
+				# Do not add a relative directory when there is no common base directory.
+				Sf_HasCommonBaseDir(_has_com_root "${_qt_lib_dir}" "${_output_dir}")
+				if (_has_com_root)
+					cmake_path(RELATIVE_PATH _qt_lib_dir BASE_DIRECTORY "${_output_dir}" OUTPUT_VARIABLE _qt_rel_dir)
+					list(APPEND _rpath_build "\$ORIGIN/${_qt_rel_dir}")
+				else ()
+					list(APPEND _rpath_build "${_qt_lib_dir}")
+				endif ()
 				Sf_GetQtCompilerSubdirectory(_qt_compiler)
 				if (WIN32)
 					list(APPEND _rpath_install "\$ORIGIN/../qt/${SfQtLibrary_VERSION}/${_qt_compiler}/bin")
