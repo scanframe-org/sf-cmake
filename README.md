@@ -37,6 +37,35 @@ This repository makes using CMake in C++ projects easier and features:
 * A version bump bash script to determine the next version based on which (merge-)commit is released when using
 	conventional commit messages.
 
+## Amend an Existing Project
+
+When your CMake project does not use presets yet simply add this script as (`cmake-presets.py`) 
+to the root of your project where the top-level `CMakeLists.txt` is located.
+
+```python
+#!/usr/bin/env python3
+# coding=utf-8
+import sys
+import os, stat, subprocess, sys, urllib.request
+
+URL = "https://raw.githubusercontent.com/scanframe-org/sf-cmake/refs/tags/latest/tpl/root/sf-cmake-lib.py"
+TARGET = os.path.abspath("sf-cmake-lib.py")
+with urllib.request.urlopen(URL) as response, open(TARGET, "wb") as f:
+	f.write(response.read())
+os.chmod(TARGET, os.stat(TARGET).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+result = subprocess.run([TARGET, *sys.argv[1:]])
+sys.exit(result.returncode)
+```
+
+Run it as follows with option `--no-qt` when Qt is not used in the project.
+
+```shell
+python cmake-presets.py --source site -- --embed --no-qt
+```
+
+After running it, the `build.py` in the directory is available which features are explained further on in this document.
+
+
 ## Toolchains Supported
 
 The [`build.py`](bin/build.py) script supports several toolchains, each intended for specific host environments:
