@@ -108,14 +108,14 @@ endif ()
 if (SF_BUILD_QT)
 	# Files from these path are ignored to be copied since Qt is packaged itself.
 	list(APPEND SF_DEPENDENCY_PATHS_IGNORED "${QT_DIR}/../../..")
+	# Get the required compiler subdir name of the compiler like 'gnu_64' or 'msvc_64'.
+	Sf_GetQtCompilerSubdirectory(SF_COMPILER_SUBDIR)
 endif ()
 
 # Only for Linux.
 if (NOT WIN32)
 	list(APPEND SF_DEPENDENCY_PATHS_IGNORED "/lib/${CMAKE_LIBRARY_ARCHITECTURE}" "/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}")
 endif ()
-
-Sf_GetQtCompilerSubdirectory(SF_COMPILER_SUBDIR)
 
 set(CPACK_PACKAGE_EXECUTABLES)
 
@@ -363,7 +363,7 @@ set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/project.cmake")
 if (NOT WIN32 AND "AppImage" IN_LIST CPACK_GENERATOR)
 	if (NOT IS_DIRECTORY "${_ApplicationDir}")
 		list(REMOVE_ITEM CPACK_GENERATOR "AppImage")
-		message(WARNING "Skipping CPack AppImage generator because '${_ApplicationDir}' does not exist.")
+		message(NOTICE "Skipping CPack AppImage generator because '${_ApplicationDir}' does not exist.")
 	endif ()
 endif ()
 

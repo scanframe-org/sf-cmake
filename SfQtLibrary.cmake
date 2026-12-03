@@ -1,6 +1,11 @@
 # Required first entry checking the cmake version.
 cmake_minimum_required(VERSION 3.29...4.4)
 
+# Sanity check on including Qt.
+if (NOT SF_BUILD_QT)
+	message(FATAL_ERROR "Cannot include Qt when, SF_BUILD_QT = '${SF_BUILD_QT}' !")
+endif ()
+
 set(SF_QT_COMPONENT_PREFIX "sf_qt_" CACHE INTERNAL "The install component prefix used to identify them (NSIS does not handle '-' hyphens).")
 set(SF_QT_PACKAGE_FILENAME_PREFIX "sf-qt-" CACHE INTERNAL "The package filename prefix used for creating Qt packages.")
 set(SF_QT_INSTALL_PREFIX "." CACHE INTERNAL "The Qt library install default prefix used for creating Qt packages reset by CPack e.g. AppImage.")

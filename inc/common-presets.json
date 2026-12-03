@@ -6,7 +6,8 @@
 		"patch": 0
 	},
 	"include": [
-		"../../base-config-presets.json"
+		"../../base-config-presets.json",
+		"qt-presets.json"
 	],
 	"configurePresets": [
 		{
@@ -64,16 +65,6 @@
 				"SF_COVERAGE_ONLY_TARGETS": {
 					"type": "STRING",
 					"value": ""
-				}
-			}
-		},
-		{
-			"name": ".qt",
-			"hidden": true,
-			"cacheVariables": {
-				"SF_BUILD_QT": {
-					"type": "BOOL",
-					"value": "ON"
 				}
 			}
 		}

@@ -144,11 +144,11 @@ function(Sf_HasCommonBaseDir _OutVar _Path1 _Path2)
 	cmake_path(ABSOLUTE_PATH _Path2 NORMALIZE OUTPUT_VARIABLE _dir2)
 	string(REGEX MATCH "^/[^/]+" _dir1 "${_dir1}")
 	string(REGEX MATCH "^/[^/]+" _dir2 "${_dir2}")
-	if(_dir1 STREQUAL _dir2)
+	if (_dir1 STREQUAL _dir2)
 		set(${_OutVar} TRUE PARENT_SCOPE)
-	else()
+	else ()
 		set(${_OutVar} FALSE PARENT_SCOPE)
-	endif()
+	endif ()
 endfunction()
 
 ##
@@ -158,41 +158,40 @@ endfunction()
 #
 # Sets <out-var> in the calling scope. When the file, section or key is missing, <out-var> is set to
 # the DEFAULT value, or left unset when no DEFAULT is given.
-function(ini_read_value OUT_VAR INI_FILE SECTION KEY)
-	cmake_parse_arguments(ARG "" "DEFAULT" "" ${ARGN})
+function(ini_read_value _OutVar _IniFile _Section _Key)
+	Sf_GetOptionalArgument(_default 0 "${ARGN}")
 	set(found FALSE)
 	set(value "")
-	Sf_GetOptionalArgument(_default 0 "${ARGN}")
-	if(EXISTS "${INI_FILE}")
+	if (EXISTS "${_IniFile}")
 		# Re-run the configure step when the ini-file changes.
-		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${INI_FILE}")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_IniFile}")
 		# Only read lines which are not blank and do not start with ';' or '#'.
-		file(STRINGS "${INI_FILE}" lines REGEX "^[ \t]*[^ \t;#]")
+		file(STRINGS "${_IniFile}" lines REGEX "^[ \t]*[^ \t;#]")
 		set(current_section "")
-		foreach(line IN LISTS lines)
-			if("${line}" MATCHES "^[ \t]*\\[([^]]*)\\][ \t]*$")
+		foreach (line IN LISTS lines)
+			if ("${line}" MATCHES "^[ \t]*\\[([^]]*)\\][ \t]*$")
 				# Section header.
 				set(current_section "${CMAKE_MATCH_1}")
 				string(STRIP "${current_section}" current_section)
-			elseif("${line}" MATCHES "^[ \t]*([^=]*[^= \t])[ \t]*=[ \t]*(.*)$")
+			elseif ("${line}" MATCHES "^[ \t]*([^=]*[^= \t])[ \t]*=[ \t]*(.*)$")
 				# Key/value pair.
 				set(line_key "${CMAKE_MATCH_1}")
 				set(line_value "${CMAKE_MATCH_2}")
-				if("${current_section}" STREQUAL "${SECTION}" AND "${line_key}" STREQUAL "${KEY}")
+				if ("${current_section}" STREQUAL "${_Section}" AND "${line_key}" STREQUAL "${_Key}")
 					string(STRIP "${line_value}" value)
 					set(found TRUE)
 					break()
-				endif()
-			endif()
-		endforeach()
-	endif()
-	if(found)
-		set(${OUT_VAR} "${value}" PARENT_SCOPE)
-	elseif(DEFINED _default)
-		set(${OUT_VAR} "${_default}" PARENT_SCOPE)
-	else()
-		unset(${OUT_VAR} PARENT_SCOPE)
-	endif()
+				endif ()
+			endif ()
+		endforeach ()
+	endif ()
+	if (found)
+		set(${_OutVar} "${value}" PARENT_SCOPE)
+	elseif (DEFINED _default)
+		set(${_OutVar} "${_default}" PARENT_SCOPE)
+	else ()
+		unset(${_OutVar} PARENT_SCOPE)
+	endif ()
 endfunction()
 
 ##!
@@ -253,7 +252,7 @@ endfunction()
 ##!
 # Removes only files from the given target directory.
 #
-function (Sf_RemoveFiles _TargetDir)
+function(Sf_RemoveFiles _TargetDir)
 	# Find all items inside the directory (* matches everything).
 	file(GLOB _dir_contents LIST_DIRECTORIES FALSE "${_TargetDir}/*")
 	# Delete the contents if the list isn't empty.
@@ -516,8 +515,11 @@ endfunction()
 # [TOP_LEVEL] When set the top level version variables are set.
 # [CURRENT]   When set the current project version variables are set.
 #
-function(Sf_SetProjectVersions _Version )
+function(Sf_SetProjectVersions _Version)
 	cmake_parse_arguments(PARSE_ARGV 1 _arg "TOP_LEVEL;CURRENT" "" "")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
 	if (NOT _version STREQUAL "")
 		string(REPLACE "." ";" _ver_list "${_Version}")
 		if (_arg_TOP_LEVEL)
@@ -528,10 +530,10 @@ function(Sf_SetProjectVersions _Version )
 		endif ()
 		list(GET _ver_list 0 _entry)
 		if (_arg_TOP_LEVEL)
-			set(CMAKE_PROJECT_VERSION_MAJOR  "${_entry}" PARENT_SCOPE)
+			set(CMAKE_PROJECT_VERSION_MAJOR "${_entry}" PARENT_SCOPE)
 		endif ()
 		if (_arg_CURRENT)
-			set(PROJECT_VERSION_MAJOR  "${_entry}" PARENT_SCOPE)
+			set(PROJECT_VERSION_MAJOR "${_entry}" PARENT_SCOPE)
 		endif ()
 		list(GET _ver_list 1 _entry)
 		if (_arg_TOP_LEVEL)
@@ -1032,6 +1034,68 @@ function(Sf_GetTargetsByFlag _OutVar _Flag)
 endfunction()
 
 ##!
+# Sf_AutoFlagTargets
+# [TARGETS]
+#
+function(Sf_AutoFlagTargets)
+	cmake_parse_arguments(PARSE_ARGV 0 _arg "NOTIFY" "" "TARGETS")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
+	foreach (_target IN LISTS _targets)
+		get_target_property(_source_dir "${_target}" SOURCE_DIR)
+		set_target_properties(
+			${_target}
+			PROPERTIES
+			# Use the global set value.
+			ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}"
+			LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+			RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+		)
+		# Get the type of the target and add the 'doc' flag when it is a library.
+		get_target_property(_type "${_target}" TYPE)
+		if (_type MATCHES "^(STATIC|SHARED|MODULE)_LIBRARY$")
+			# The 'doc' flag is picked up by the document project.
+			Sf_ModifyTargetFlags("${_target}" ADD "doc")
+		endif ()
+		# Only process the certain types.
+		if (_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY)$")
+			# Get the target linked libraries.
+			get_target_property(_libs ${_target} LINK_LIBRARIES)
+			set(_flags)
+			if (SF_BUILD_QT AND "Qt${QT_VERSION_MAJOR}::Core" IN_LIST _libs)
+				list(APPEND _flags "qt")
+			endif ()
+			# Get the target source directory.
+			get_target_property(_dir "${_target}" SOURCE_DIR)
+			# Set 'pack' flag for the target when not in a test directory.
+			if (_dir MATCHES "/(tests?|tst)/?")
+				list(APPEND _flags "test")
+			else ()
+				list(APPEND _flags "pack")
+			endif ()
+			# When the target is an executable.
+			if (_type STREQUAL "EXECUTABLE")
+				# And when Qt?::Gui is linked.
+				if (SF_BUILD_QT AND "Qt${QT_VERSION_MAJOR}::Gui" IN_LIST _libs)
+					# Set the target flag 'gui'.
+					list(APPEND _flags "gui")
+					# And when not.
+				else ()
+					# Set the target flag 'cli'.
+					list(APPEND _flags "cli")
+				endif ()
+			endif ()
+			Sf_ModifyTargetFlags("${_target}" ADD ${_flags})
+			if (_arg_NOTIFY AND NOT "${_flags}" STREQUAL "")
+				list(JOIN _flags "," _flags)
+				message(STATUS "Auto added flags (${_target}): ${_flags}")
+			endif ()
+		endif ()
+	endforeach ()
+endfunction()
+
+##!
 # Gets the include directories from the given targets.
 # When not found it returns "${_VarOut}-NOTFOUND"
 # @param _var Variable receiving resulting list of include directories.
@@ -1496,7 +1560,8 @@ function(Sf_SetRunPath)
 		if (NOT _rpath_install)
 			set(_rpath_install "")
 		endif ()
-		if (SF_BUILD_QT)
+		# Only when the Qt library is found.
+		if (SF_BUILD_QT AND SfQtLibrary_DIR)
 			Sf_IsQtLinked("${_target}" _qt_linked)
 			if (_qt_linked)
 				Sf_GetQtVersionLibraryDirectory(_qt_lib_dir)
@@ -1539,22 +1604,101 @@ function(Sf_SetRunPath)
 endfunction()
 
 ##!
-# Lazy way for a project to installs all non-test targets in a project.
+# Gets the dependent targets from the passed target.
+# Alias targets are resolved to the real target they refer to.
+# @param _OutVar Result variable containing the actual dependencies, no aliases.
+# @param _Target Target to retrieve the dependencies from.
+# [TYPES] Optional allowed dependent target types. Non-matching targets are
+#         not returned, but their dependencies are still traversed.
+# [RECURSE] Flag telling the function it is called recursively.
+#
+function(Sf_GetAllTargetDependencies _OutVar _Target)
+	cmake_parse_arguments(PARSE_ARGV 2 _arg "RECURSE" "" "TYPES")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
+	# Resolve the starting target in case an alias was passed.
+	set(_target "${_Target}")
+	if (TARGET "${_target}")
+		get_target_property(_aliased "${_target}" ALIASED_TARGET)
+		if (_aliased)
+			set(_target "${_aliased}")
+		endif ()
+	endif ()
+	# Continue accumulating when called recursively.
+	if (_arg_RECURSE)
+		set(_result ${${_OutVar}})
+	else ()
+		set(_result)
+	endif ()
+	# Properties that store direct target dependencies
+	set(_props LINK_LIBRARIES INTERFACE_LINK_LIBRARIES MANUALLY_ADDED_DEPENDENCIES)
+	foreach (_prop IN LISTS _props)
+		get_target_property(_deps ${_target} ${_prop})
+		if (NOT _deps)
+			continue()
+		endif ()
+		foreach (_dep IN LISTS _deps)
+			# Strip common generator expressions like $<LINK_ONLY:target>.
+			string(REGEX REPLACE "\\$<LINK_ONLY:([^>]+)>" "\\1" _dep "${_dep}")
+			# Only actual CMake targets (including aliases) are of interest.
+			if (NOT TARGET "${_dep}")
+				continue()
+			endif ()
+			# Resolve alias targets to the real target.
+			get_target_property(_aliased "${_dep}" ALIASED_TARGET)
+			if (_aliased)
+				set(_dep "${_aliased}")
+			endif ()
+			# Already collected, and its own dependencies were collected with it.
+			if (_dep IN_LIST _result)
+				continue()
+			endif ()
+			# Add the dependency only when its type is allowed.
+			set(_matches TRUE)
+			if (DEFINED _arg_TYPES)
+				get_target_property(_type "${_dep}" TYPE)
+				if (NOT _type IN_LIST _arg_TYPES)
+					set(_matches FALSE)
+				endif ()
+			endif ()
+			if (_matches)
+				list(APPEND _result "${_dep}")
+			endif ()
+			# Recurse into the dependency, even if it was filtered out,
+			# so that its transitive dependencies are still found.
+			set(${_OutVar} ${_result})
+			set(_args "${_dep}" RECURSE)
+			if (DEFINED _arg_TYPES)
+				list(APPEND _args TYPES ${_arg_TYPES})
+			endif ()
+			Sf_GetAllTargetDependencies(${_OutVar} ${_args})
+			set(_result ${${_OutVar}})
+		endforeach ()
+	endforeach ()
+	set(${_OutVar} ${_result} PARENT_SCOPE)
+endfunction()
+
+##!
+# Lazy way for a project to install all non-test targets in a project.
 # @param _executables Optional: Variable to return the executables in.
 #
 function(Sf_TargetsInstall)
+	# Get the optional variable name to store the executables in.
 	Sf_GetOptionalArgument(_executables 0 "${ARGN}")
+	# Initialize variables.
 	set(_execs)
+	set(_targets)
 	# Retrieve all targets from this project.
 	Sf_GetAllTargets(_all_targets "${PROJECT_SOURCE_DIR}" TRUE)
 	# Iterate through all targets.
 	foreach (_target ${_all_targets})
+		get_target_property(_type "${_target}" TYPE)
 		# Only install targets flagged with 'pack'.
 		Sf_HasTargetFlag(_is_pack "${_target}" pack)
 		if (NOT _is_pack)
 			continue()
 		endif ()
-		get_target_property(_type "${_target}" TYPE)
 		# Only install executables and shared libraries.
 		if (_type STREQUAL "EXECUTABLE")
 			# Skip all test targets for packaging.
@@ -1571,22 +1715,28 @@ function(Sf_TargetsInstall)
 		elseif (_type STREQUAL "SHARED_LIBRARY" OR _type STREQUAL "MODULE_LIBRARY")
 			list(APPEND _targets "${_target}")
 			message(VERBOSE "Installing Dyn Library: ${_target}")
+		else ()
+			continue()
 		endif ()
+		# Get the recursive dependent targets of the target even when the 'pack' flag is not set.
+		Sf_GetAllTargetDependencies(_deps "${_target}" TYPES "SHARED_LIBRARY" "MODULE_LIBRARY")
+		# Append them to the list.
+		list(APPEND _targets ${_deps})
 	endforeach ()
+	# Remove any duplicates before calling install on targets.
+	list(REMOVE_DUPLICATES _targets)
 	# Install all the targets in the designated relative paths.
 	if (WIN32)
 		# Do not include the import libraries.
 		install(TARGETS ${_targets}
 			RUNTIME DESTINATION . COMPONENT "${SF_DEFAULT_COMPONENT_NAME}"
 			LIBRARY DESTINATION . COMPONENT "${SF_DEFAULT_COMPONENT_NAME}"
-			#CONFIGURATIONS Debug
 		)
 	else ()
 		install(TARGETS ${_targets}
 			RUNTIME DESTINATION . COMPONENT "${SF_DEFAULT_COMPONENT_NAME}"
 			LIBRARY DESTINATION lib COMPONENT "${SF_DEFAULT_COMPONENT_NAME}"
 			ARCHIVE DESTINATION arc COMPONENT "devel"
-			#CONFIGURATIONS Debug
 		)
 	endif ()
 	if (DEFINED _executables)

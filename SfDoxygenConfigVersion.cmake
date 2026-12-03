@@ -7,8 +7,12 @@ if (WIN32)
 else ()
 	find_program(DOXYGEN_EXECUTABLE
 		NAMES doxygen
-		PATHS "/opt/doxygen/bin"
+		HINTS
+		"${CMAKE_SOURCE_DIR}/lib/toolchain/lnx-${CMAKE_HOST_SYSTEM_PROCESSOR}-combi/bin"
+		"/home/${USER}/toolchain/lnx-${CMAKE_HOST_SYSTEM_PROCESSOR}-combi/bin"
+		"/opt/doxygen/bin"
 		DOC "Doxygen executable"
+
 	)
 endif ()
 

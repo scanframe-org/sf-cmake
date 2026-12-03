@@ -27,6 +27,33 @@ if build_module is None:
 else:
 	main = build_module
 
+def set_preset_file_value(preset_file: str, preset_name:str, cache_variable: str, value: str) -> None:
+	"""Set a cache variable value in the preset file."""
+	main.logger.info(f"# Modifying file: {os.path.basename(preset_file)}")
+	with open(preset_file, "r", encoding="utf-8") as file:
+		preset_data = main.json.load(file)
+	qt_preset = next(
+		(preset for preset in preset_data.get("configurePresets", []) if preset.get("name") == preset_name),
+		None,
+	)
+	if qt_preset is None:
+		raise ValueError(f"Configure preset '.qt' not found in '{preset_file}'.")
+	cache_variables = qt_preset.setdefault("cacheVariables", {})
+	main.logger.info(f"# Updating cache variable: {cache_variable} = {value}")
+	if isinstance(cache_variables.get(cache_variable), dict):
+		cache_variables[cache_variable]["value"] = value
+	else:
+		cache_variables[cache_variable] = value
+	with open(preset_file, "w", encoding="utf-8") as file:
+		main.json.dump(preset_data, file, indent="\t")
+		file.write("\n")
+
+def set_qt_preset_value(cache_variable: str, value: str) -> None:
+	"""Set a cache variable value in the '.qt' configure preset."""
+	file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
+	name :str = ".qt"
+	set_preset_file_value(file, name, cache_variable, value)
+
 
 class SubCommandProject(main.SubCommand):
 	"""Subcommand handler for the 'demo' command."""
@@ -53,16 +80,23 @@ class SubCommandProject(main.SubCommand):
 		super().options(parser)
 		parser.add_argument("--embed", action="store_true",
 			help="Create all symlinks and copy file needed for to fully use this repository.")
+		parser.add_argument("--no-qt", action="store_true",
+			help="Sets cmake cache variable 'SF_BUILD_QT' to OFF in the Qt preset file.")
+		parser.add_argument("--qt", action="store_true",
+			help="Sets cmake cache variable 'SF_BUILD_QT' to ON in the Qt preset file.")
 
 	def handle(self, args, args_left, args_right):
 		"""Handle the demo subcommand execution."""
 		super().handle(args, args_left, args_right)
 		#
+		if args.qt:
+			set_qt_preset_value("SF_BUILD_QT", "ON")
+		elif args.no_qt:
+			set_qt_preset_value("SF_BUILD_QT", "OFF")
+		#
 		if args.embed:
 			if not self.embed():
 				return 1
-		else:
-			self.print_help()
 		return 0
 
 	@staticmethod

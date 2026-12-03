@@ -40,19 +40,21 @@ if (NOT DEFINED SfBase_FOUND)
 	function(_sf_find_logo out_var)
 		set(exclude_regex "/(tmp|temp|build|\\.cache)/")
 		set(result "")
-		foreach(dir IN LISTS ARGN)
+		foreach (dir IN LISTS ARGN)
 			string(PREPEND dir "${CMAKE_SOURCE_DIR}/")
-			if(IS_DIRECTORY "${dir}")
+			if (IS_DIRECTORY "${dir}")
 				file(GLOB_RECURSE candidates LIST_DIRECTORIES false "${dir}/*logo*")
 				list(FILTER candidates EXCLUDE REGEX "${exclude_regex}")
 				list(FILTER candidates INCLUDE REGEX "\\.(svg|png|jpg)$")
-				if(candidates)
+				if (candidates)
 					list(GET candidates 0 result)
 					break()
-				endif()
-			endif()
-		endforeach()
-		file(RELATIVE_PATH result "${CMAKE_SOURCE_DIR}" "${result}")
+				endif ()
+			endif ()
+		endforeach ()
+		if (NOT "${result}" STREQUAL "")
+			file(RELATIVE_PATH result "${CMAKE_SOURCE_DIR}" "${result}")
+		endif ()
 		set(${out_var} "${result}" PARENT_SCOPE)
 	endfunction()
 
@@ -77,10 +79,12 @@ elseif (SfBase_FOUND STREQUAL "1")
 	# Up the sentry value.
 	set(SfBase_FOUND 2)
 
-	# Get the Qt version from the 'build.ini' file.
-	ini_read_value(_QtVer "${CMAKE_SOURCE_DIR}/build.ini" "config" "qt-ver" "6.10.1")
-	# Install/fetch the Qt Libraries when ENV{QT_VER_DIR} is not set.
-	find_package(SfQtLibrary "${_QtVer}" CONFIG REQUIRED)
+	if (SF_BUILD_QT)
+		# Get the Qt version from the 'build.ini' file.
+		ini_read_value(_QtVer "${CMAKE_SOURCE_DIR}/build.ini" "config" "qt-ver" "6.10.1")
+		# Install/fetch the Qt Libraries when ENV{QT_VER_DIR} is not set.
+		find_package(SfQtLibrary "${_QtVer}" CONFIG REQUIRED)
+	endif ()
 	# Only override the project version from the Git tag when the project when one is set and the git version is greater.
 	if (NOT CMAKE_PROJECT_VERSION STREQUAL "" AND CMAKE_PROJECT_VERSION VERSION_LESS "${SF_GIT_TAG_VERSION}")
 		Sf_SetProjectVersions("${SF_GIT_TAG_VERSION}" CURRENT TOP_LEVEL)
@@ -95,48 +99,8 @@ elseif (SfBase_FOUND STREQUAL "3")
 	Sf_GetAllTargets(_targets "${CMAKE_SOURCE_DIR}" TRUE)
 	# Apply the run path to the targets.
 	Sf_SetRunPath(TARGETS ${_targets})
-
-	foreach (_target IN LISTS _targets)
-		get_target_property(_source_dir "${_target}" SOURCE_DIR)
-		set_target_properties(
-			${_target}
-			PROPERTIES
-			# Use the global set value.
-			ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}"
-			LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
-			RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-		)
-		# Get the type of the target and add the 'doc' flag when it is a library.
-		get_target_property(_type "${_target}" TYPE)
-		if (_type MATCHES "^(STATIC|SHARED|MODULE)_LIBRARY$")
-			# The 'doc' flag is picked up by the document project.
-			Sf_ModifyTargetFlags("${_target}" ADD "doc")
-		endif ()
-
-		if (_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY)$")
-			# Get the linked libraries.
-			get_target_property(_libs ${_target} LINK_LIBRARIES)
-			set(_flags)
-			if ("Qt${QT_VERSION_MAJOR}::Core" IN_LIST _libs)
-				list(APPEND _flags "qt")
-			endif ()
-			# When the target is an executable.
-			if (_type STREQUAL "EXECUTABLE")
-				# And when Qt?::Gui is linked.
-				if ("Qt${QT_VERSION_MAJOR}::Gui" IN_LIST _libs)
-					# Set the target flag 'gui'.
-					list(APPEND _flags "gui")
-					# And when not.
-				else ()
-					# Set the target flag 'cli'.
-					list(APPEND _flags "cli")
-				endif ()
-			endif ()
-			Sf_ModifyTargetFlags("${_target}" ADD ${_flags})
-		endif ()
-
-	endforeach ()
-
+	# Apply flags.
+	Sf_AutoFlagTargets(TARGETS ${_targets} NOTIFY)
 	# Add doxygen project when SfDoxygen was found.
 	find_package(SfDoxygen 1.16.1 CONFIG QUIET)
 	if (SfDoxygen_FOUND)
