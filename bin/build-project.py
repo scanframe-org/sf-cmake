@@ -25,33 +25,43 @@ else:
 	main = build_module
 
 
-def set_preset_file_value(preset_file: str, preset_name: str, cache_variable: str, value: str) -> None:
+def set_preset_file_value(preset_file: str, preset_name: str, var_name: str, var_type: str, value: str| None) -> bool:
 	"""Set a cache variable value in the preset file."""
-	main.logger.info(f"# Modifying file: {os.path.basename(preset_file)}")
-	with open(preset_file, "r", encoding="utf-8") as file:
-		preset_data = main.json.load(file)
-	qt_preset = next(
-		(preset for preset in preset_data.get("configurePresets", []) if preset.get("name") == preset_name),
-		None,
-	)
-	if qt_preset is None:
-		raise ValueError(f"Configure preset '.qt' not found in '{preset_file}'.")
-	cache_variables = qt_preset.setdefault("cacheVariables", {})
-	main.logger.info(f"# Updating cache variable: {cache_variable} = {value}")
-	if isinstance(cache_variables.get(cache_variable), dict):
-		cache_variables[cache_variable]["value"] = value
-	else:
-		cache_variables[cache_variable] = value
-	with open(preset_file, "w", encoding="utf-8") as file:
-		main.json.dump(preset_data, file, indent="\t")
-		file.write("\n")
+	try:
+		main.logger.info(f"# Modifying file: {os.path.basename(preset_file)}")
+		with open(preset_file, "r", encoding="utf-8") as file:
+			preset_data = main.json.load(file)
+		qt_preset = next(
+			(preset for preset in preset_data.get("configurePresets", []) if preset.get("name") == preset_name),
+			None,
+		)
+		if qt_preset is None:
+			raise ValueError(f"Configure preset '.qt' not found in '{preset_file}'.")
+		cache_variables = qt_preset.setdefault("cacheVariables", {})
+		main.logger.info(f"# Updating cache variable: {var_name} = {value}")
+		if value is None:
+			cache_variables.pop(var_name, None)
+		else:
+			cache_variable = cache_variables.get(var_name)
+			if isinstance(cache_variable, dict):
+				cache_variable["type"] = var_type
+				cache_variable["value"] = value
+			else:
+				cache_variables[var_name] = {"type": var_type, "value": value}
+		with open(preset_file, "w", encoding="utf-8") as file:
+			main.json.dump(preset_data, file, indent="\t")
+			file.write("\n")
+	except Exception as ex:
+		main.logger.error(f"Failed to modify file: {os.path.basename(preset_file)}")
+		main.logger.error(f"Error: {ex}")
+		return False
+	return True
 
-
-def set_qt_preset_value(cache_variable: str, value: str) -> None:
+def set_qt_preset_value(var_name: str, value: str) -> bool:
 	"""Set a cache variable value in the '.qt' configure preset."""
 	file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
 	name: str = ".qt"
-	set_preset_file_value(file, name, cache_variable, value)
+	return set_preset_file_value(file, name, var_name, "BOOL", value)
 
 
 class SubCommandProject(main.SubCommand):
@@ -59,6 +69,8 @@ class SubCommandProject(main.SubCommand):
 
 	def __init__(self):
 		super().__init__("project")
+		# Regex for parsing cache variable definitions.
+		self.pattern = main.re.compile(r'^(?P<name>[A-Za-z_][A-Za-z0-9_]*):(?P<type>STRING|BOOL)(=(?P<value>.*))?$')
 
 	def create_parser(self, subparsers):
 		"""Create the parser for the demo subcommand."""
@@ -83,10 +95,19 @@ class SubCommandProject(main.SubCommand):
 			help="Sets cmake cache variable 'SF_BUILD_QT' to OFF in the Qt preset file.")
 		parser.add_argument("--qt", action="store_true",
 			help="Sets cmake cache variable 'SF_BUILD_QT' to ON in the Qt preset file.")
+		parser.add_argument("-D", "--set-var", action="append", type=str, metavar="<value>", default=[],
+			help="""Sets a preset cache variable and may be specified multiple times.
+Examples:
+  "MY_FLAG:BOOL=ON"
+  "MY_TEXT:STRING=Hello world"
+""")
 
 	def handle(self, args, args_left, args_right):
 		"""Handle the demo subcommand execution."""
 		super().handle(args, args_left, args_right)
+		for value in args.set_var:
+			if not self.set_cmake_var(value):
+				return 1
 		#
 		if args.qt:
 			set_qt_preset_value("SF_BUILD_QT", "ON")
@@ -97,6 +118,20 @@ class SubCommandProject(main.SubCommand):
 			if not self.embed():
 				return 1
 		return 0
+
+	def set_cmake_var(self, value: str) -> bool:
+		"""
+		Sets a CMake variable.
+		"""
+		dst = ["cmake", "base-config-presets.json"]
+		dst_file = os.path.join(main.RUN_DIR, *dst)
+		if not os.path.exists(dst_file):
+			main.logger.error(f"! CMake file not found: {os.path.join(*dst)}")
+			return False
+		if match := self.pattern.fullmatch(value):
+			set_preset_file_value(dst_file, ".base", match["name"], match["type"], match["value"])
+			return True
+		return False
 
 	def embed(self) -> bool:
 		"""

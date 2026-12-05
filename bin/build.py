@@ -1779,25 +1779,20 @@ class SubCommand(ABC):
 	# Static member to registry all subcommands.
 	registry: Dict[str, SubCommand] = {}
 	# Holds the script's name.
-	script: str = ""
+	script: str = os.path.basename(__file__)
 	# Flag telling if the pipeline is running.
-	is_pipeline: bool = False
-	# Holds the sub-parser instance for this subcommand.
-	parser: argparse.ArgumentParser | None = None
-	# Command name.
-	command: str = ""
-	# Command aliases.
-	aliases: List[str] = []
-	# Holds the configuration section.
-	_config: Dict[str, str] = {}
+	is_pipeline: bool = RUN_ENV.get("CI", "false") == "true"
 
 	def __init__(self, command: str, aliases: list[str] | None = None):
 		"""Initializes the SubCommand with a specific parser instance."""
-		self.script = os.path.basename(__file__)
-		self.command = command
-		self.aliases = aliases if aliases is not None else []
-		self.is_pipeline = RUN_ENV.get("CI", "false") == "true"
-		self._config = get_config_section("config", fail=True)
+		# Command name.
+		self.command: str = command
+		# Command aliases.
+		self.aliases: List[str] = aliases if aliases is not None else []
+		# Holds the sub-parser instance for this subcommand.
+		self.parser: argparse.ArgumentParser | None = None
+		# Holds the configuration section.
+		self.config: Dict[str, str] = get_config_section("config", fail=True)
 
 	def register(self) -> SubCommand:
 		"""Registers this class in to the static member of this same class."""
@@ -2235,7 +2230,7 @@ class SubCommandDocker(SubCommand):
 		super().__init__("docker", ["d"])
 		# The default container name is a hash of the RUN_DIR.
 		self._container = "CPP-" + hashlib.sha256(RUN_DIR.encode('utf-8')).hexdigest().upper()[:8]
-		self._container = self._config.get("docker-container-name", self._container)
+		self._container = self.config.get("docker-container-name", self._container)
 
 	def create_parser(self, subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
 		self.parser = subparsers.add_parser(self.command, aliases=self.aliases, add_help=False,
@@ -2275,9 +2270,9 @@ versions     - Shows versions of most installed applications within the containe
 sshd         - Starts sshd service on port {SSHD_PORT} to allow remote control.
 """)
 		# Check if a fixed docker image is set.
-		if "docker-image" in self._config.keys():
+		if "docker-image" in self.config.keys():
 			parser.description = f"""
-Docker image from configuration: {self._config["docker-image"]}
+Docker image from configuration: {self.config["docker-image"]}
 This ignores the options: --platform'
 """
 		parser.add_argument("-D", "--debug", action="store_true", dest="flag_debug", default=False,
@@ -2702,7 +2697,7 @@ Choices are depended on the host platform:
 		# Make sure it is fully created.
 		os.makedirs(install_dir, exist_ok=True)
 		# Get the base URL for downloading libraries.
-		base_url = self._config.get(field := "library-base-url")
+		base_url = self.config.get(field := "library-base-url")
 		if not base_url:
 			logger.error(f"! Missing field '{field}' in configuration section.")
 			return False
