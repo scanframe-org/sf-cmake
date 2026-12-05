@@ -553,8 +553,8 @@ def create_config_parser(ini_path: str, cfg: configparser.ConfigParser | None = 
 		logger.info(f"# Configuration file: {ini_path}")
 		cfg = configparser.ConfigParser()
 	cfg.optionxform = str
-	# Create the file if it does not exist yet.
-	if create_flag and not os.path.exists(ini_path) and not is_wine() and not is_docker():
+	# Create the file if it does not exist yet also in docker when called from a CI-pipeline.
+	if create_flag and not os.path.exists(ini_path) and not is_wine():
 		logger.info(f"# Creating non-existing configuration file: {ini_path}")
 		with open(ini_path, "w", encoding="utf-8") as file:
 			file.write(INI_TEMPLATE)
@@ -1778,18 +1778,25 @@ class SubCommand(ABC):
 
 	# Static member to registry all subcommands.
 	registry: Dict[str, SubCommand] = {}
-	# Get the script's name.
-	script = os.path.basename(__file__)
+	# Holds the script's name.
+	script: str = ""
+	# Flag telling if the pipeline is running.
+	is_pipeline: bool = False
+	# Holds the sub-parser instance for this subcommand.
+	parser: argparse.ArgumentParser | None = None
+	# Command name.
+	command: str = ""
+	# Command aliases.
+	aliases: List[str] = []
+	# Holds the configuration section.
+	_config: Dict[str, str] = {}
 
 	def __init__(self, command: str, aliases: list[str] | None = None):
 		"""Initializes the SubCommand with a specific parser instance."""
-		# Command name.
-		self.command: str = command
-		# Command aliases.
-		self.aliases: List[str] = aliases if aliases is not None else []
-		# Holds the sub-parser instance for this subcommand.
-		self.parser: argparse.ArgumentParser | None = None
-		# Get the configuration section.
+		self.script = os.path.basename(__file__)
+		self.command = command
+		self.aliases = aliases if aliases is not None else []
+		self.is_pipeline = RUN_ENV.get("CI", "false") == "true"
 		self._config = get_config_section("config", fail=True)
 
 	def register(self) -> SubCommand:
@@ -1973,6 +1980,8 @@ examples:
 		config_preset_name: str | None = None
 		# The 'build' preset name also functioning as a flag as well.
 		build_preset_name: str | None = None
+		# Declare the preset name.
+		preset_name: str | None = None
 		# Flag to indicate that the build step triggers the make/configure step.
 		make_by_build: bool = False
 		# Binary directory.
@@ -2081,7 +2090,7 @@ examples:
 			else:
 				cmd = ["ctest", "--preset", preset_name]
 				# Do explicitly not ignore no-tests when not in a CI-pipeline a user must no
-				if not "CI" in RUN_ENV:
+				if not self.is_pipeline:
 					cmd += ["--no-tests=error"]
 				if args.list_only:
 					cmd.append("--show-only")
@@ -2122,6 +2131,7 @@ examples:
 			run_command(cmd, dbg_mode=DebugMode.REPORT_ONLY)
 			if args.verbose:
 				cmd.append("--verbose")
+
 		logger.info("# Build script completed successfully.")
 		# When no config preset was set nothing was processed.
 		if not config_preset_name and not build_preset_name and not preset_name:
@@ -2181,7 +2191,7 @@ examples:
 		# When there are arguments on the right, and the first argument does not start with a hyphen.
 		if not args.git_server and args_right:
 			native_cmd = SubCommandNative()
-			arg_idx:int = 0
+			arg_idx: int = 0
 			# When the first argument is a valid native command and there are more than one.
 			if args_right[0] in native_cmd.aliases + [native_cmd.command] and len(args_right) > 1:
 				arg_idx = 1
@@ -2219,12 +2229,13 @@ examples:
 
 class SubCommandDocker(SubCommand):
 	"""Subcommand handler for the 'docker' command."""
+	_container: str = ""
 
 	def __init__(self):
 		super().__init__("docker", ["d"])
 		# The default container name is a hash of the RUN_DIR.
 		self._container = "CPP-" + hashlib.sha256(RUN_DIR.encode('utf-8')).hexdigest().upper()[:8]
-		self._container: str = self._config.get("docker-container-name", self._container)
+		self._container = self._config.get("docker-container-name", self._container)
 
 	def create_parser(self, subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
 		self.parser = subparsers.add_parser(self.command, aliases=self.aliases, add_help=False,
@@ -2275,7 +2286,8 @@ This ignores the options: --platform'
 			help=f"Platform part forming the Docker image (default: '{default_platform}').")
 		parser.add_argument("-H", "--headless", action="store_true", dest="flag_headless", default=False,
 			help=f"Do not pass the X11 display and audio to the container.")
-		parser.add_argument("-b", "--build-dir", dest="build_dir", default="prj", choices=["vol", "prj", "tmp", "ntv", "mem"],
+		parser.add_argument("-b", "--build-dir", dest="build_dir", default="prj",
+			choices=["vol", "prj", "tmp", "ntv", "mem"],
 			help="""Mount for the build directory.
 Choices are:
   prj  - Mount in the project directory as a subdirectory from 'cmake-build' named as docker image used.

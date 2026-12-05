@@ -20,12 +20,13 @@ from pathlib import Path, PurePosixPath
 import tarfile
 
 # Default repository URL and tag
-DEFAULT_TAG = "latest"
-TARGET_DIR = Path("cmake/lib")
+DEFAULT_TAG: str = "latest"
+SCRIPT_DIR: str = os.path.dirname(os.path.abspath(__file__))
+TARGET_DIR: Path = Path("cmake/lib")
 REPO_URL: Dict[str, str] = {
 	"github": "https://github.com/scanframe-org/sf-cmake.git",
 	"gitlab": "https://git.scanframe.com/library/cmake-lib.git",
-	"site" : ""
+	"site": ""
 }
 REPO_DL_ZIP: Dict[str, str] = {
 	"github": "https://codeload.github.com/scanframe-org/sf-cmake/tar.gz/refs/tags/$$",
@@ -134,7 +135,7 @@ def do_create_symlink() -> int:
 	if symlink_path.exists() or symlink_path.is_symlink():
 		symlink_path.unlink()
 	symlink_path.symlink_to(build_py_target)
-	print(f"Created symlink 'build.py' -> '{build_py_target}'.")
+	print(f"Created symlink 'build.py' at '{build_py_target}'.")
 	return 0
 
 
@@ -153,6 +154,9 @@ def split_arguments(arguments: List[str], split_arg: str = "--") -> tuple[List[s
 
 # Main entry point
 def main() -> int:
+	"""
+	Main entry point
+	"""
 	script_name = os.path.basename(__file__)
 	# Parser instance for reuse
 	parser = argparse.ArgumentParser(
@@ -193,8 +197,16 @@ def main() -> int:
 	if rc := do_create_symlink():
 		return rc
 	# Run 'build.py project'.
-	cmd: List[str] = ["build.py", "project"] + args_right
-	return subprocess.run([sys.executable] + cmd, capture_output=False, text=True).returncode
+	is_pipeline: bool = os.environ.get("CI", "false") == "true"
+	script: str = os.path.join(SCRIPT_DIR, "build.py")
+	cmd: List[str] = [sys.executable, "-u", script, "project"] + args_right
+	# The output seems not visible in the pipeline.
+	proc: subprocess.CompletedProcess = subprocess.run(cmd, capture_output=is_pipeline, text=True)
+	if is_pipeline:
+		print(proc.stderr + proc.stdout)
+	if proc.returncode:
+		print(f"Error: {proc.stderr}")
+	return proc.returncode
 
 
 if __name__ == "__main__":

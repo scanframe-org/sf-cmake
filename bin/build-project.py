@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 # coding=utf-8
 """
-Demo subcommand for build.py.
-
-This subcommand serves as an example of how to create a subcommand module
-that is dynamically imported by the main build.py script.
+Project subcommand for build.py.
 """
 
 import sys
@@ -27,7 +24,8 @@ if build_module is None:
 else:
 	main = build_module
 
-def set_preset_file_value(preset_file: str, preset_name:str, cache_variable: str, value: str) -> None:
+
+def set_preset_file_value(preset_file: str, preset_name: str, cache_variable: str, value: str) -> None:
 	"""Set a cache variable value in the preset file."""
 	main.logger.info(f"# Modifying file: {os.path.basename(preset_file)}")
 	with open(preset_file, "r", encoding="utf-8") as file:
@@ -48,10 +46,11 @@ def set_preset_file_value(preset_file: str, preset_name:str, cache_variable: str
 		main.json.dump(preset_data, file, indent="\t")
 		file.write("\n")
 
+
 def set_qt_preset_value(cache_variable: str, value: str) -> None:
 	"""Set a cache variable value in the '.qt' configure preset."""
 	file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
-	name :str = ".qt"
+	name: str = ".qt"
 	set_preset_file_value(file, name, cache_variable, value)
 
 
@@ -99,22 +98,38 @@ class SubCommandProject(main.SubCommand):
 				return 1
 		return 0
 
-	@staticmethod
-	def embed() -> bool:
+	def embed(self) -> bool:
 		"""
 		Creates symlinks and copies files to embed this repository into an existing project or repository.
 		"""
 		dir_cmake_lib = str(os.path.join(*([main.RUN_DIR] + main.CMAKE_LIB_SUBDIR)))
 		dir_tpl = os.path.join(main.RUN_DIR, dir_cmake_lib, "tpl")
 		# Template files and their destinations.
+		tpl_files: list[tuple[list[str], list[str]]]
 		tpl_files = [
-			([dir_tpl, "root", "default.clang-format"], [".clang-format"]),
-			([dir_tpl, "root", "default.cmake-format.yaml"], [".cmake-format.yaml"]),
-			([dir_tpl, "root", "default.gitignore"], [".gitignore"]),
-			([dir_tpl, "root", "git-pre-commit-hook.sh"], [".git", "hooks", "pre-commit"]),
-			([dir_tpl, "root", "CMakePresets.json"], ["CMakePresets.json"]),
 			([dir_tpl, "root", "CMakeUserPresets.json"], ["CMakeUserPresets.json"])
 		]
+		# Add some files if not running in a pipeline
+		if not self.is_pipeline:
+			tpl_files += [
+				([dir_tpl, "root", "default.clang-format"], [".clang-format"]),
+				([dir_tpl, "root", "default.cmake-format.yaml"], [".cmake-format.yaml"]),
+				([dir_tpl, "root", "default.gitignore"], [".gitignore"]),
+				([dir_tpl, "root", "git-pre-commit-hook.sh"], [".git", "hooks", "pre-commit"])
+			]
+		# Assemble the files to be symlinked.
+		symlink_files: list[tuple[list[str], list[str]]]
+		symlink_files = [
+			([dir_tpl, "root", "CMakePresets.json"], ["CMakePresets.json"]),
+			# Use the injection configuration so nothing has to change in the cmake project.
+			([dir_cmake_lib, "inc", "base-config-presets-inject.json"], ["cmake", "base-config-presets.json"])
+		]
+		# Add some files if not running in a pipeline
+		if not self.is_pipeline:
+			symlink_files += [
+				([dir_cmake_lib, "bin", "check-format.sh"], ["check-format.sh"]),
+				([dir_cmake_lib, "bin", "cmake-format.sh"], ["cmake-format.sh"])
+			]
 		# Iterate through all the files with their final destinations.
 		for entry in tpl_files:
 			# From the source filepath.
@@ -123,26 +138,21 @@ class SubCommandProject(main.SubCommand):
 			dst_file = os.path.join(main.RUN_DIR, *entry[1])
 			# Check if the destination file already exists and skip it if it does.
 			if os.path.exists(dst_file):
-				main.logger.info(f"# Skipping existing file: {os.path.join(*entry[1])}")
+				main.logger.info(f"# Skipping existing: {os.path.join(*entry[1])}")
 			else:
-				main.logger.info(f"# Copying file: {entry[0]} > {os.path.join(*entry[1])}")
+				main.logger.info(f"# Copying: {entry[0]} > {os.path.join(*entry[1])}")
 				if not main.DEBUG_FLAG:
 					# Ignore if the source file does not exist.
 					if len(src_file) > 0:
 						if os.path.isfile(src_file):
-							shutil.copy(src_file, dst_file)
+							try:
+								shutil.copy(src_file, dst_file)
+							except Exception as ex:
+								main.logger.error(f"! Error copying file: {src_file} > {dst_file}. Error: {str(ex)}")
 						else:
 							main.logger.warning(f": Missing source file: {src_file}")
 				else:
 					main.logger.debug(f"~ Not copying file '{src_file}'")
-		# Assemble the files to be symlinked.
-		symlink_files = [
-			([dir_tpl, "root", "CMakePresets.json"], ["CMakePresets.json"]),
-			# Use the injection configuration so nothing has to change in the cmake project.
-			([dir_cmake_lib, "inc","base-config-presets-inject.json"], ["cmake", "base-config-presets.json"]),
-			([dir_cmake_lib, "bin","check-format.sh"], ["check-format.sh"]),
-			([dir_cmake_lib, "bin","cmake-format.sh"], ["cmake-format.sh"])
-		]
 		# Iterate through all the files with their final destinations.
 		for entry in symlink_files:
 			# From the source filepath.
@@ -157,14 +167,17 @@ class SubCommandProject(main.SubCommand):
 				continue
 			# Check if the destination file already exists and skip it if it does.
 			if os.path.exists(dst_file):
-				main.logger.info(f"# Skipping, file exists: {os.path.join(*entry[1])}")
+				main.logger.info(f"# Skipping existing: {os.path.join(*entry[1])}")
 				continue
 			main.logger.info(f"# Symlink file: '{entry[0]}' > '{os.path.join(*entry[1])}'.")
 			if not main.DEBUG_FLAG:
 				# Ignore if the source file does not exist.
 				if len(src_file) > 0:
 					if os.path.isfile(src_file):
-						os.symlink(os.path.relpath(src_file, os.path.dirname(dst_file)), dst_file)
+						try:
+							os.symlink(os.path.relpath(src_file, os.path.dirname(dst_file)), dst_file)
+						except Exception as ex:
+							main.logger.error(f"! Error creating symlink: {src_file} > {dst_file}. Error: {str(ex)}")
 					else:
 						main.logger.warning(f": Missing source file: {src_file}")
 			else:
