@@ -36,9 +36,9 @@ def set_preset_file_value(preset_file: str, preset_name: str, var_name: str, var
 			None,
 		)
 		if qt_preset is None:
-			raise ValueError(f"Configure preset '.qt' not found in '{preset_file}'.")
+			raise ValueError(f"! Configure preset '{preset_name}' not found in '{preset_file}'.")
 		cache_variables = qt_preset.setdefault("cacheVariables", {})
-		main.logger.info(f"# Updating cache variable: {var_name} = {value}")
+		main.logger.info(f"# Updating cache variable '{var_name}': {value}")
 		if value is None:
 			cache_variables.pop(var_name, None)
 		else:
@@ -52,8 +52,8 @@ def set_preset_file_value(preset_file: str, preset_name: str, var_name: str, var
 			main.json.dump(preset_data, file, indent="\t")
 			file.write("\n")
 	except Exception as ex:
-		main.logger.error(f"Failed to modify file: {os.path.basename(preset_file)}")
-		main.logger.error(f"Error: {ex}")
+		main.logger.info(f"! Failed to modify file: {os.path.basename(preset_file)}")
+		main.logger.info(f"Error: {ex}")
 		return False
 	return True
 
@@ -106,7 +106,7 @@ Examples:
 		"""Handle the demo subcommand execution."""
 		super().handle(args, args_left, args_right)
 		for value in args.set_var:
-			if not self.set_cmake_var(value):
+			if not self.set_cache_var(value):
 				return 1
 		#
 		if args.qt:
@@ -119,7 +119,7 @@ Examples:
 				return 1
 		return 0
 
-	def set_cmake_var(self, value: str) -> bool:
+	def set_cache_var(self, value: str) -> bool:
 		"""
 		Sets a CMake variable.
 		"""
@@ -131,6 +131,8 @@ Examples:
 		if match := self.pattern.fullmatch(value):
 			set_preset_file_value(dst_file, ".base", match["name"], match["type"], match["value"])
 			return True
+		else:
+			main.logger.error(f"! Invalid formatted variable value: {value}")
 		return False
 
 	def embed(self) -> bool:
