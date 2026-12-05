@@ -57,12 +57,6 @@ def set_preset_file_value(preset_file: str, preset_name: str, var_name: str, var
 		return False
 	return True
 
-def set_qt_preset_value(var_name: str, value: str) -> bool:
-	"""Set a cache variable value in the '.qt' configure preset."""
-	file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
-	name: str = ".qt"
-	return set_preset_file_value(file, name, var_name, "BOOL", value)
-
 
 class SubCommandProject(main.SubCommand):
 	"""Subcommand handler for the 'demo' command."""
@@ -105,17 +99,17 @@ Examples:
 	def handle(self, args, args_left, args_right):
 		"""Handle the demo subcommand execution."""
 		super().handle(args, args_left, args_right)
-		for value in args.set_var:
-			if not self.set_cache_var(value):
-				return 1
-		#
-		if args.qt:
-			set_qt_preset_value("SF_BUILD_QT", "ON")
-		elif args.no_qt:
-			set_qt_preset_value("SF_BUILD_QT", "OFF")
-		#
+		# Needs to be called to have a preset file to change a value of.
 		if args.embed:
 			if not self.embed():
+				return 1
+		# Restrict to one of the two options.
+		if args.qt or args.no_qt and not (args.qt and args.no_qt):
+			qt_file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
+			set_preset_file_value(qt_file, ".qt", "SF_BUILD_QT", "BOOL", value = "ON" if args.qt else "OFF")
+		# Iterate over the 'set_var' arguments.
+		for value in args.set_var:
+			if not self.set_cache_var(value):
 				return 1
 		return 0
 
