@@ -22,7 +22,9 @@ endif ()
 
 # Package needed for Sf_GetGitTagVersion().
 include(SfBase)
-include(SfQtLibrary)
+if (SF_BUILD_QT)
+	include(SfQtLibrary)
+endif ()
 
 # Report the found Git tag found version.
 Sf_ReportGitTagVersion("${SF_GIT_TAG_VERSIONS}")
@@ -34,12 +36,6 @@ list(GET SF_GIT_TAG_VERSIONS 2 SF_GIT_TAG_COMMITS)
 # If set to TRUE, values of variables prefixed with CPACK_ will be escaped before being written to
 # the configuration files, so that the cpack program receives them exactly as they were specified
 set(CPACK_VERBATIM_VARIABLES TRUE)
-
-# Get the compiler or toolchain subdirectory.
-Sf_GetQtCompilerSubdirectory(_CompilerSubDir)
-string(REPLACE "_" "" _Toolchain "${_CompilerSubDir}")
-# Get the compiler architecture subdirectory from the current environment.
-Sf_GetQtArchitectureSubdirectory(_QtArchDir)
 
 # Do not include the directory named the same as the ZIP file. (ARCHIVE generator only)
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
@@ -166,6 +162,14 @@ message(STATUS "Components After (${CPACK_GENERATOR}): ${CPACK_COMPONENTS_ALL}")
 
 # When packaging QT
 if (SF_PACKAGE_QT)
+	if (SF_BUILD_QT)
+		message(FATAL_ERROR "This is not a Qt build.")
+	endif ()
+	# Get the compiler or toolchain subdirectory.
+	Sf_GetQtCompilerSubdirectory(_CompilerSubDir)
+	# Get the compiler architecture subdirectory from the current environment.
+	Sf_GetQtArchitectureSubdirectory(_QtArchDir)
+	#
 	if (NOT CPACK_COMPONENTS_ALL)
 		message(FATAL_ERROR "Missing Qt Library Components (prefix '${SF_QT_COMPONENT_PREFIX}') are not available!")
 	else ()
