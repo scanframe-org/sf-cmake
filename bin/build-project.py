@@ -103,10 +103,20 @@ Examples:
 		if args.embed:
 			if not self.embed():
 				return 1
-		# Restrict to one of the two options.
-		if args.qt or args.no_qt and not (args.qt and args.no_qt):
-			qt_file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
-			set_preset_file_value(qt_file, ".qt", "SF_BUILD_QT", "BOOL", value = "ON" if args.qt else "OFF")
+		# When the environment variable 'SF_QT_VERSION' is set and not overridden.
+		if not (args.qt or args.no_qt) and "SF_QT_VERSION" in main.RUN_ENV:
+			# When not empty qt is required.
+			if len(main.RUN_ENV["SF_QT_VERSION"]):
+				args.qt = True
+			else:
+				args.no_qt = True
+		# Restrict to one of the two options and skip it when both are set.
+		if args.qt and args.no_qt:
+			main.logger.error(": Cannot set both '--qt' and '--no-qt' options.")
+		else:
+			if args.qt or args.no_qt:
+				qt_file = os.path.join(main.RUN_DIR, *main.CMAKE_LIB_SUBDIR, "inc", "qt-presets.json")
+				set_preset_file_value(qt_file, ".qt", "SF_BUILD_QT", "BOOL", value = "ON" if args.qt else "OFF")
 		# Iterate over the 'set_var' arguments.
 		for value in args.set_var:
 			if not self.set_cache_var(value):
