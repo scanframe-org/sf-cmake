@@ -89,7 +89,10 @@ function(Sf_QtLibraryDownload _Version)
 		endif ()
 	endforeach ()
 	if (SF_DOCKER AND NOT _QtVerDir)
-		message(FATAL_ERROR "Docker container '${SF_ARCHITECTURE}' is missing required Qt version '${_Version}'!")
+		message(FATAL_ERROR "Docker container '${SF_ARCHITECTURE}' is missing required Qt version '${_Version}'!
+Is the correct Docker container configured or is
+the Qt environment variable passed to the container?
+")
 	elseif (NOT _QtVerDir)
 		# Check if the depend directory exists and when not bailout.
 		if (DEFINED _DependQtSubDir AND NOT EXISTS "${SF_COMMON_LIB_DIR}/${_DependQtSubDir}/${_Version}")

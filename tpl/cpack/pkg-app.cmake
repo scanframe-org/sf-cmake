@@ -257,6 +257,9 @@ if (NOT WIN32)
 # Get the script's directory.
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ]])
+
+
+
 			file(APPEND "${_FilePath}" "
 exec \"\${script_dir}/../..${CPACK_PACKAGING_INSTALL_PREFIX}/${_OutputName}${_OutputSuffix}\" \"$@\"
 	")

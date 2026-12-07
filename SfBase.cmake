@@ -2003,7 +2003,7 @@ endfunction()
 # options depending on the selected compiler.
 #
 function(Sf_ToolChainInfo)
-	if ("${CMAKE_PROJECT_NAME}" STREQUAL "${PROJECT_NAME}")
+	if (PROJECT_IS_TOP_LEVEL)
 		list(APPEND CMAKE_MESSAGE_INDENT "CMake ")
 		# Report when the global C or C++ standard has not been set.
 		if (CMAKE_C_STANDARD_REQUIRED AND "${CMAKE_C_STANDARD}" STREQUAL "")
