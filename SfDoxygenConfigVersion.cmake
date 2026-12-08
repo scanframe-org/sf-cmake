@@ -1,18 +1,17 @@
 # Find the executable.
-if (WIN32)
+if ("${CMAKE_HOST_SYSTEM_NAME}" STREQUAL "Linux")
 	find_program(DOXYGEN_EXECUTABLE
 		NAMES doxygen
+		HINTS
+		"${CMAKE_SOURCE_DIR}/lib/toolchain/lnx-${CMAKE_HOST_SYSTEM_PROCESSOR}-combi/bin"
+		"/home/$ENV{USER}/toolchain/lnx-${CMAKE_HOST_SYSTEM_PROCESSOR}-combi/bin"
+		"/opt/doxygen/bin"
 		DOC "Doxygen executable"
 	)
 else ()
 	find_program(DOXYGEN_EXECUTABLE
 		NAMES doxygen
-		HINTS
-		"${CMAKE_SOURCE_DIR}/lib/toolchain/lnx-${CMAKE_HOST_SYSTEM_PROCESSOR}-combi/bin"
-		"/home/${USER}/toolchain/lnx-${CMAKE_HOST_SYSTEM_PROCESSOR}-combi/bin"
-		"/opt/doxygen/bin"
 		DOC "Doxygen executable"
-
 	)
 endif ()
 
