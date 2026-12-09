@@ -1,20 +1,13 @@
 #[[
 
-This include file's purpose is a helper for foreign repositories to modify
-it for the ./build.py script to function.
+This include file's purpose is a helper which is injected using cmake variables
+'CMAKE_PROJECT_INCLUDE_BEFORE', 'CMAKE_PROJECT_TOP_LEVEL_INCLUDES' set
+in preset include file 'inc/base-config-presets-inject.json'.
 
-It is added by the 'sf-cmake.py' script, which installs this library into 'cmake/lib' without needing a Git submodule.
-Projects not depending on this library therefore do not have to add it as a submodule.
-
-The file needs to be included multiple times in the CMakeLists.txt file of the toplevel project, only when it is found:
-
-  if (EXISTS "${CMAKE_SOURCE_DIR}/cmake/lib/SfProjectInclude.cmake")
-    include("${CMAKE_SOURCE_DIR}/cmake/lib/SfProjectInclude.cmake")
-  endif ()
-
-1) Include before project creation.
-2) Include direct after project creation before targets are created.
-3) Include at the end of the file to modify created targets.
+This is done by downloading the 'sf-cmake-lib.py' script which clones or extracts a
+downloaded file into the mandatory 'cmake/lib' directory of the base repository.
+It symlinks 'inc/base-config-presets-inject.json' to 'cmake/base-config-presets.json'
+which is picked up by the 'CMakePreses.json' file in the project root.
 
 ]]
 
@@ -32,31 +25,6 @@ if (NOT DEFINED SfBase_FOUND)
 		#CALL include "${CMAKE_SOURCE_DIR}/cmake/SfFinal.cmake"
 		CALL include "${SfBase_DIR}/SfProjectInclude.cmake"
 	)
-
-	##!
-	# _sf_find_logo(<out_var> <dir1> [<dir2> ...])
-	# Sets <out_var> to the first matching logo file, or an empty string if none is found.
-	#
-	function(_sf_find_logo out_var)
-		set(exclude_regex "/(tmp|temp|build|\\.cache)/")
-		set(result "")
-		foreach (dir IN LISTS ARGN)
-			string(PREPEND dir "${CMAKE_SOURCE_DIR}/")
-			if (IS_DIRECTORY "${dir}")
-				file(GLOB_RECURSE candidates LIST_DIRECTORIES false "${dir}/*logo*")
-				list(FILTER candidates EXCLUDE REGEX "${exclude_regex}")
-				list(FILTER candidates INCLUDE REGEX "\\.(svg|png|jpg)$")
-				if (candidates)
-					list(GET candidates 0 result)
-					break()
-				endif ()
-			endif ()
-		endforeach ()
-		if (NOT "${result}" STREQUAL "")
-			file(RELATIVE_PATH result "${CMAKE_SOURCE_DIR}" "${result}")
-		endif ()
-		set(${out_var} "${result}" PARENT_SCOPE)
-	endfunction()
 
 	list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_LIST_DIR}")
 	# Package needed for Sf_GetGitTagVersion().
@@ -106,14 +74,15 @@ elseif (SfBase_FOUND STREQUAL "3")
 	if (SfDoxygen_FOUND)
 		# Include Markdown files recursively except for the root of the project.
 		set(_md_includes "*.md" "doc/*.md" "docs/*.md" "src/*.md")
-		# Try finding a logo of some kind.
-		_sf_find_logo(_logo_image "doc" "docs" "man")
 		# Add the 'document' target using auto selected main page.
-		Sf_AddDoxygenDocument("document" THEME INCLUDE ${_md_includes} LOGO "${_logo_image}" MAIN "*")
+		Sf_AddDoxygenDocument("document" THEME INCLUDE ${_md_includes} MAIN "*")
 	endif ()
 
 	# Add package build config when not building coverage.
-	if (NOT CMAKE_BUILD_TYPE STREQUAL "Coverage")
+	if (CMAKE_BUILD_TYPE STREQUAL "Coverage")
+		# Coverage report generator in the form af a test is added and executed last due to added dependencies.
+		Sf_AddTestCoverageReport()
+	else ()
 		if (EXISTS "${SF_CPACK_PREPARE_FILE}")
 			include("${SF_CPACK_PREPARE_FILE}")
 		endif ()

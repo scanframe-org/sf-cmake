@@ -272,6 +272,63 @@ function(Sf_CheckFileExists _File)
 endfunction()
 
 ##!
+# Sf_FindLogo(<out-var> [EXTENSIONS <ext>...])
+# Find a logo in the repository.
+#
+function(Sf_FindLogo _OutVar)
+	cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "EXTENSIONS;SKIP")
+	unset(${_OutVar})
+	if (NOT DEFINED _arg_EXTENSIONS)
+		set(_arg_EXTENSIONS svg webp png jpg jpeg)
+	endif ()
+	if (NOT DEFINED _arg_SKIP)
+		set(_arg_SKIP lib)
+	endif ()
+	# Resolve relative runtime output directory.
+	set(_runtime_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+	if(_runtime_dir AND NOT IS_ABSOLUTE "${_runtime_dir}")
+		cmake_path(ABSOLUTE_PATH _runtime_dir BASE_DIRECTORY "${CMAKE_BINARY_DIR}")
+	endif()
+	# Skip some directories when in the source.
+	foreach(_path "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" "${CMAKE_BINARY_DIR}" "${_runtime_dir}")
+		cmake_path(IS_PREFIX CMAKE_SOURCE_DIR "${_path}" NORMALIZE _is_in_source)
+		if(_is_in_source)
+			file(RELATIVE_PATH _relative_path "${CMAKE_SOURCE_DIR}" "${_path}")
+			string(REGEX MATCH "^[^/]+" _dir_name "${_relative_path}")
+			list(APPEND _arg_SKIP "${_dir_name}")
+		endif()
+	endforeach ()
+	file(GLOB _subdirs LIST_DIRECTORIES TRUE RELATIVE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/*")
+	list(FILTER _subdirs EXCLUDE REGEX "^\\.")
+	set(_directories "")
+	foreach(_subdir IN LISTS _subdirs)
+		# Skip any non-directory.
+		if(NOT IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${_subdir}")
+			continue()
+		endif()
+		if(_subdir IN_LIST _arg_SKIP)
+			continue()
+		endif()
+		list(APPEND _directories "${_subdir}")
+	endforeach ()
+	foreach(_subdir IN LISTS _directories)
+		set(_full_dir "${CMAKE_SOURCE_DIR}/${_subdir}")
+		foreach (_extension IN LISTS _arg_EXTENSIONS)
+			file(GLOB _candidates RELATIVE "${CMAKE_SOURCE_DIR}" "${_full_dir}/*.${_extension}")
+			if (_candidates)
+				list(FILTER _candidates INCLUDE REGEX "logo")
+				if (_candidates)
+					list(GET _candidates 0 _logo)
+					set(${_OutVar} "${_logo}" PARENT_SCOPE)
+					return()
+				endif ()
+			endif ()
+		endforeach()
+	endforeach()
+endfunction()
+
+
+##!
 # Appends the passed relative directory to the CMAKE_PREFIX_PATH.
 # When the directory does not exist it bails out with a fatal error.
 #
@@ -851,17 +908,17 @@ endfunction()
 # Adds an executable target as default or a shared library.
 # Also sets multiple items depending on the given flags.
 #
-# Sf_AddTarget(<target> [FLAGS <flag1> [<flag2> ...]] [EXECUTABLE] [SHARED] [VERSION] [SUFFIX] [EXIF])
+# Sf_AddTarget(<target> [FLAGS <flag1> [<flag2> ...]] [EXECUTABLE] [SHARED] [STATIC] [VERSION] [SUFFIX] [EXIF])
 #
 # @param <target> Designated target.
-# @param SHARED Optional flag to create a shared library target.
-# @param STATIC Optional flag to create a static library target.
-# @param FLAGS Optional list of flags to handled targets.
-# @param VERSION Optional flag which adds the VERSION property using the current resolved Git version tag.
-# @param SUFFIX Optional flag which sets the '.bin' to targets on Linux.
-# @param EXIF Optional flag for adding a target with the 'exif_' prefixed name reporting target info after the build.
-# @param COVERAGE Optional flag which adds this target as a object for coverage.
-# @param EXCL_COV Optional flag which exclude the target from a coverage build.
+# @param [SHARED] Optional flag to create a shared library target.
+# @param [STATIC] Optional flag to create a static library target.
+# @param [FLAGS] Optional list of flags to handled targets.
+# @param [VERSION] Optional flag which adds the VERSION property using the current resolved Git version tag.
+# @param [SUFFIX] Optional flag which sets the '.bin' to targets on Linux.
+# @param [EXIF] Optional flag for adding a target with the 'exif_' prefixed name reporting target info after the build.
+# @param [COVERAGE] Optional flag which adds the target as an object for coverage (adds -coverage compiler option).
+# @param [EXCL_COV] Optional flag which exclude the target from a coverage build.
 #
 function(Sf_AddTarget _Target)
 	set(_options VERSION SUFFIX EXIF SHARED STATIC COVERAGE EXCL_COV)
@@ -1017,6 +1074,27 @@ function(Sf_GetAllTargets _result _dir _inc_deps)
 endfunction()
 
 ##!
+# Get all added tests in all subdirectories.
+#  @param _result The list containing all found tests
+#  @param _dir Root directory to start looking from
+#  @param _inc_deps Include dependencies TRUE or FALSE.
+#
+function(Sf_GetAllTests _result _dir _inc_deps)
+	# Get the length of the name to skip.
+	string(LENGTH "${FETCHCONTENT_BASE_DIR}" _length)
+	get_property(_subdirs DIRECTORY "${_dir}" PROPERTY SUBDIRECTORIES)
+	foreach (_subdir IN LISTS _subdirs)
+		string(SUBSTRING "${_subdir}" 0 ${_length} _tmp)
+		if (NOT _inc_deps AND _tmp STREQUAL FETCHCONTENT_BASE_DIR)
+			continue()
+		endif ()
+		Sf_GetAllTests(${_result} "${_subdir}" ${_inc_deps})
+	endforeach ()
+	get_property(_sub_tests DIRECTORY "${_dir}" PROPERTY TESTS)
+	set(${_result} ${${_result}} ${_sub_tests} PARENT_SCOPE)
+endfunction()
+
+##!
 # Get all targets having the passed flag set.
 #  @param _OutVar The output variable.
 #  @param _Flag Flag to search for in the targets FL_FLAGS property.
@@ -1030,6 +1108,7 @@ function(Sf_GetTargetsByFlag _OutVar _Flag)
 			list(APPEND _list "${_target}")
 		endif ()
 	endforeach ()
+	list(REMOVE_DUPLICATES _list)
 	set("${_OutVar}" "${_list}" PARENT_SCOPE)
 endfunction()
 
@@ -1327,45 +1406,92 @@ function(Sf_AddTargetForCoverage _target)
 endfunction()
 
 ##!
-# Adds coverage target to the project when the build type is Coverage.
-# @param _TestName The target name for the report.
-# @param _OutDir Output directory for the coverage report relative to the 'PROJECT_SOURCE_DIR'.
-# @param _Options See script 'bin/coverage-report.sh' for options other then already by default used.
-# @param _SourceDirList List of relative directories to be included in the coverage report
+# Find all subdirectories of target containing
+#  @param _result The list containing all found directories.
 #
-function(Sf_AddTestCoverageReport _TestName _OutDir _Options _SourceDirList)
-	# Get the actual output directory.
-	Sf_GetFilenameComponent(_OutDir "${_OutDir}" REALPATH)
-	# Check if the resulting directory exists.
-	if (NOT EXISTS "${_OutDir}" OR NOT IS_DIRECTORY "${_OutDir}")
-		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Output directory '${_OutDir}' does not exist and needs to be created!")
-	endif ()
-	# Retrieve all targets from this project.
-	Sf_GetTargetsByFlag(_cov_targets "cov")
-	if (_cov_targets)
-		# Make a list from the options string.
-		string(REPLACE " " ";" _Options "${_Options}")
-		if (BUILD_TESTING AND CMAKE_BUILD_TYPE STREQUAL "Coverage")
-			# Add a test to generate the report.
-			add_test(NAME "${_TestName}"
-				COMMAND "${SfBase_DIR}/bin/coverage-report.sh"
-				# Set the coverage command of the tool chain.
-				--gcov "${COVERAGE_COMMAND}"
-				--source "${CMAKE_CURRENT_BINARY_DIR}"
-				--target "${_OutDir}"
-				${_Options}
-				# Show some information while executing te script.
-				#--verbose
-				${_SourceDirList}
-				WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-				COMMAND_EXPAND_LISTS
-			)
-			# Ensure this test is run after the ones adding coverage information.
-			set_property(TEST "${_TestName}" PROPERTY DEPENDS "${_cov_targets}")
+function(Sf_CoverageSourceDirectories _result)
+	Sf_GetAllTargets(_targets "${CMAKE_SOURCE_DIR}" TRUE)
+	set(_srcdirs "")
+	foreach (_target IN LISTS _targets)
+		get_target_property(_type "${_target}" TYPE)
+		if (_type MATCHES "^(STATIC|SHARED|MODULE)_LIBRARY|EXECUTABLE$")
+			get_target_property(_options "${_target}" COMPILE_OPTIONS)
+			Sf_HasTargetFlag(_is_cov "${_target}" cov)
+			if ((_options AND -coverage IN_LIST _options) OR _is_cov)
+				get_target_property(_srcdir "${_target}" SOURCE_DIR)
+				cmake_path(RELATIVE_PATH _srcdir BASE_DIRECTORY "${CMAKE_SOURCE_DIR}")
+				list(APPEND _srcdirs "${_srcdir}")
+			endif ()
 		endif ()
-	else ()
-		message(NOTICE "No targets assigned to do perform coverage testing!")
+	endforeach ()
+	list(REMOVE_DUPLICATES _srcdirs)
+	set(${_result} ${_srcdirs} PARENT_SCOPE)
+endfunction()
+
+##!
+# Sf_AddTestCoverageReport([NAME <test-name>] [OUTPUT <report-dir>] [DIRECTORIES <dir>...] [OPTIONS <option>...])
+#
+# Adds coverage target to the project when the build type is Coverage.
+# [NAME] (optional) Name of the test (defaults to 'coverage-report'.
+# [DIRECTORIES] Optional source directories where the reporting is coming from.
+# [OUTPUT] Optional Output directory for the coverage report relative to the 'PROJECT_SOURCE_DIR'.
+# [OPTIONS] Optional options to replace the default options passed to the script.
+#
+function(Sf_AddTestCoverageReport)
+	cmake_parse_arguments(PARSE_ARGV 0 _arg "" "NAME;OUTPUT" "OPTIONS;DIRECTORIES")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
 	endif ()
+	# Assign the default for the name.
+	if (NOT DEFINED _arg_NAME)
+		set(_arg_NAME "coverage-report")
+	endif ()
+	# Assign the default output directory when not given.
+	if (NOT DEFINED _arg_OUTPUT)
+		set(_arg_OUTPUT "bin/gcov")
+	endif ()
+	if(NOT IS_ABSOLUTE "${_arg_OUTPUT}")
+		string(PREPEND _arg_OUTPUT "${CMAKE_SOURCE_DIR}/")
+	endif()
+	# Assign the default for the options.
+	if (NOT DEFINED _arg_OPTIONS)
+		set(_arg_OPTIONS --html flat --json --cleanup --verbose)
+	endif ()
+	# Set the auto discovered coverage directories default when not given.
+	if (NOT DEFINED _arg_DIRECTORIES)
+		Sf_CoverageSourceDirectories(_arg_DIRECTORIES)
+	endif()
+	# Need a coverage build.
+	if (NOT CMAKE_BUILD_TYPE STREQUAL "Coverage")
+		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: This is not a coverage build.")
+		return()
+	endif ()
+	# Retrieve all test targets from this project.
+	Sf_GetAllTests(_test_targets "${CMAKE_SOURCE_DIR}" TRUE)
+	if (NOT _test_targets)
+		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: No tests for coverage testing!")
+		return()
+	endif ()
+	# Get the actual real output directory.
+	Sf_GetFilenameComponent(_arg_OUTPUT "${_arg_OUTPUT}" REALPATH)
+	# Check if the output directory exists and if not create it..
+	if (NOT EXISTS "${_arg_OUTPUT}")
+		file(MAKE_DIRECTORY "${_arg_OUTPUT}")
+	endif ()
+	# Add a test to generate the report.
+	add_test(NAME "${_arg_NAME}"
+		COMMAND "${SfBase_DIR}/bin/coverage-report.sh"
+		# Set the coverage command set by the toolchain.
+		--gcov "${COVERAGE_COMMAND}"
+		--source "${CMAKE_CURRENT_BINARY_DIR}"
+		--target "${_arg_OUTPUT}"
+		${_arg_OPTIONS}
+		${_arg_DIRECTORIES}
+		WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+		COMMAND_EXPAND_LISTS
+	)
+	# Ensure this test is run after the ones adding coverage information.
+	set_property(TEST "${_arg_NAME}" PROPERTY DEPENDS "${_test_targets}")
 endfunction()
 
 ##!

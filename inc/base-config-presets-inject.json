@@ -9,11 +9,10 @@
 		{
 			"name": ".base",
 			"hidden": true,
+			"warnings": {
+				"unusedCli": false
+			},
 			"cacheVariables": {
-				"USE_QT_QUICK": {
-					"type": "BOOL",
-					"value": "OFF"
-				},
 				"QT_NO_PRIVATE_MODULE_WARNING": {
 					"type": "BOOL",
 					"value": "ON"

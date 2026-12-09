@@ -10,8 +10,8 @@ include(FetchContent)
 # @param [INCLUDE] Relative glob patterns for files to include in the documentation.
 # @param [EXCLUDE] Regular expression used to filter files from the documentation.
 # @param [MAIN] Main page file relative to the BASEDIR when '*' is passed the main page is auto selected.
-# @param [LOGO] Logo file relative to the BASEDIR.
-# @param [THEME] Enable the Awesome Doxygen theme.
+# @param [LOGO] Optional, Logo file relative to the CMAKE_SOURCE_DIR source directory .
+# @param [THEME] Enables the Awesome Doxygen theme.
 # @param [TARGETS] Targets to generate the document about.
 # @param [PLANTUML] PlantUML version to download, or an empty value to disable PlantUML.
 #
@@ -50,7 +50,11 @@ function(Sf_AddDoxygenDocument _Target)
 		set(_arg_MAIN "${_arg_BASEDIR}/${_arg_MAIN}")
 	endif ()
 	if (NOT DEFINED _arg_LOGO OR _arg_LOGO STREQUAL "")
-		set(_arg_LOGO "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tpl/root/doc/logo.png")
+		# Try finding a logo and if not available use the template one.
+		Sf_FindLogo(_arg_LOGO)
+		if (NOT _arg_LOGO)
+			set(_arg_LOGO "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tpl/root/doc/logo.png")
+		endif ()
 	endif ()
 	set(_list "")
 	# Make the relative glob patterns absolute.
@@ -102,17 +106,17 @@ function(Sf_AddDoxygenDocument _Target)
 	# Check for auto select of main page.
 	if (_arg_MAIN STREQUAL "*")
 		set(_matched "")
-		foreach(_entry IN LISTS _src_list)
+		foreach (_entry IN LISTS _src_list)
 			string(TOLOWER "${_entry}" _name)
 			get_filename_component(_name "${_name}" NAME)
 			# Exact matches go first so add with 'PREPEND'.
-			if(_name MATCHES "^(index|main|mainpage|main-page|start|startpage|start-page)\\.md$")
+			if (_name MATCHES "^(index|main|mainpage|main-page|start|startpage|start-page)\\.md$")
 				list(PREPEND _matched "${_entry}")
 				# Partial matches are ordered by 'rank' anyway so add with 'APPEND'.
-			elseif(_name MATCHES ".*(index|main|start).*\\.md$")
+			elseif (_name MATCHES ".*(index|main|start).*\\.md$")
 				list(APPEND _matched "${_entry}")
-			endif()
-		endforeach()
+			endif ()
+		endforeach ()
 		# Just add the source list incase nothing was matched.
 		list(APPEND _matched ${_src_list})
 		# When a file was matched.

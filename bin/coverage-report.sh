@@ -285,11 +285,11 @@ if [[ "${#argument[@]}" -ne 0 ]]; then
 				# Unmark the file to be deleted.
 				rm_file=false
 				if ${flag_verbose}; then
-					WriteLog "- Keeping (${dir}): ${REPLY}"
+					WriteLog "- Keeping: (${dir}): ${REPLY}"
 				fi
 			else
 				if ${flag_verbose}; then
-					WriteLog "- Removing::: ${dir}/${REPLY}"
+					WriteLog "- Removing: ${dir}/${REPLY}"
 				fi
 			fi
 		done

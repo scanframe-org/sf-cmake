@@ -82,24 +82,17 @@ if (PROJECT_IS_TOP_LEVEL)
 	# Add doxygen project when SfDoxygen was found.
 	find_package(SfDoxygen 1.16.1 CONFIG QUIET)
 	if (SfDoxygen_FOUND)
-		Sf_AddDoxygenDocument("document" THEME INCLUDE ${_md_includes}
-			LOGO "doc/logo.png"
-			MAIN "*"
-		)
+		Sf_AddDoxygenDocument("document" THEME INCLUDE ${_md_includes} #[[LOGO "doc/logo.png"]] MAIN "*")
 	endif ()
 endif ()
 
 # Set the 'RUNPATH' for all targets and report each target's values.
 Sf_SetRunPath(REPORT)
 
-# Coverage report generator in the form af a test is added.
-# Only when testing is enabled and the build type is 'Coverage'.
-# This must be the last test added since it relies on targets added with 'Sf_AddTarget(... COVERAGE)'
-# or 'Sf_AddTargetForCoverage()' in the sub-projects.
-Sf_AddTestCoverageReport("coverage-report" "${CMAKE_CURRENT_LIST_DIR}/bin/gcov" "--html flat --json --cleanup --verbose" "src")
-
 # Add package build config when not building coverage.
-if (NOT CMAKE_BUILD_TYPE STREQUAL "Coverage")
+if (CMAKE_BUILD_TYPE STREQUAL "Coverage")
+	Sf_AddTestCoverageReport()
+else ()
 	if (EXISTS "${SF_CPACK_PREPARE_FILE}")
 		include("${SF_CPACK_PREPARE_FILE}")
 	endif ()
