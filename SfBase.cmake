@@ -30,6 +30,7 @@ set(SF_NEXUS_SHARED_LIBS "https://nexus.scanframe.com/repository/shared/library"
 set(SF_GIT_USR_BIN "" CACHE INTERNAL "Windows 'Git/usr/bin' directory to be able to find executables like 'patch' and 'dos2unix' as a 'HINTS' in 'find_...()'.")
 set(SF_EXAMPLE_DIR "${CMAKE_BINARY_DIR}/.examples" CACHE INTERNAL "Directory to copy or symlink files in for examples in documentation.")
 set(SF_DOCKER "FALSE" CACHE INTERNAL "Flag set when in running in Docker or Wine in Docker.")
+set(SF_COVERAGE_FIXTURES "CoverageReport" CACHE INTERNAL "Value used in 'FIXTURES_REQUIRED' test property and for 'FIXTURES_CLEANUP' in the last test reporting.")
 set(SF_CPACK_PREPARE_FILE "${CMAKE_CURRENT_LIST_DIR}/tpl/cpack/prepare.cmake" CACHE STRING "Preparation script for running CPack project script.")
 # Check if the cpack config is available from the parent repository.
 if (EXISTS "${CMAKE_CURRENT_LIST_DIR}/cmake/cpack/prepare.cmake")
@@ -1030,28 +1031,6 @@ function(Sf_ModifyTargetFlags _Targets _Mode)
 endfunction()
 
 ##!
-# Get all added tests in all subdirectories.
-#  @param _result The list containing all found targets
-#  @param _dir Root directory to start looking from
-#  @param _inc_deps Include dependencies TRUE or FALSE.
-#
-function(Sf_GetAllTests _result _dir _inc_deps)
-	# Get the length of the name to skip.
-	string(LENGTH "${FETCHCONTENT_BASE_DIR}" _length)
-	get_property(_subdirs DIRECTORY "${_dir}" PROPERTY SUBDIRECTORIES)
-	foreach (_subdir IN LISTS _subdirs)
-		string(SUBSTRING "${_subdir}" 0 ${_length} _tmp)
-		if (NOT _inc_deps AND _tmp STREQUAL FETCHCONTENT_BASE_DIR)
-			#message(NOTICE "Skipping: ${_subdir}")
-			continue()
-		endif ()
-		sf_get_all_tests(${_result} "${_subdir}" ${_inc_deps})
-	endforeach ()
-	get_directory_property(_sub_tests DIRECTORY "${_dir}" TESTS)
-	set(${_result} ${${_result}} ${_sub_tests} PARENT_SCOPE)
-endfunction()
-
-##!
 # Get all added targets in all subdirectories.
 #  @param _result The list containing all found targets
 #  @param _dir Root directory to start looking from
@@ -1352,6 +1331,10 @@ function(Sf_AddTest _Target)
 			COMMAND_EXPAND_LISTS
 		)
 	endif ()
+	Sf_HasTargetFlag(_is_flag "${_Target}" "cov")
+	if (_is_flag)
+		set_tests_properties("${_Target}" PROPERTIES FIXTURES_REQUIRED "${SF_COVERAGE_FIXTURES}")
+	endif ()
 	# Location of dynamic libraries.
 	get_target_property(_LibDir "${_Target}" LIBRARY_OUTPUT_DIRECTORY)
 	if (NOT _LibDir)
@@ -1435,7 +1418,7 @@ endfunction()
 # [NAME] (optional) Name of the test (defaults to 'coverage-report'.
 # [DIRECTORIES] Optional source directories where the reporting is coming from.
 # [OUTPUT] Optional Output directory for the coverage report relative to the 'PROJECT_SOURCE_DIR'.
-# [OPTIONS] Optional options to replace the default options passed to the script.
+# [OPTIONS] Optional Options to replace the default options passed to the script.
 #
 function(Sf_AddTestCoverageReport)
 	cmake_parse_arguments(PARSE_ARGV 0 _arg "" "NAME;OUTPUT" "OPTIONS;DIRECTORIES")
@@ -1466,12 +1449,14 @@ function(Sf_AddTestCoverageReport)
 		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: This is not a coverage build.")
 		return()
 	endif ()
+#[[
 	# Retrieve all test targets from this project.
 	Sf_GetAllTests(_test_targets "${CMAKE_SOURCE_DIR}" TRUE)
-	if (NOT _test_targets)
-		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: No tests for coverage testing!")
+	if (NOT _test_targets OR NOT TARGET GTest::gtest)
+		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: No tests found of Gtest library for coverage testing!")
 		return()
 	endif ()
+]]
 	# Get the actual real output directory.
 	Sf_GetFilenameComponent(_arg_OUTPUT "${_arg_OUTPUT}" REALPATH)
 	# Check if the output directory exists and if not create it..
@@ -1490,8 +1475,12 @@ function(Sf_AddTestCoverageReport)
 		WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
 		COMMAND_EXPAND_LISTS
 	)
+#[[
 	# Ensure this test is run after the ones adding coverage information.
 	set_property(TEST "${_arg_NAME}" PROPERTY DEPENDS "${_test_targets}")
+]]
+	# In case of GoogleTests the tests are not available.
+	set_tests_properties("${_arg_NAME}" PROPERTIES FIXTURES_CLEANUP "${SF_COVERAGE_FIXTURES}" RUN_SERIAL TRUE)
 endfunction()
 
 ##!
