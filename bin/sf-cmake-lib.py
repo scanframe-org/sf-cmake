@@ -21,8 +21,8 @@ import tarfile
 
 # Default repository URL and tag
 DEFAULT_TAG: str = "latest"
-SCRIPT_DIR: str = os.path.dirname(os.path.abspath(__file__))
-TARGET_DIR: Path = Path("cmake/lib")
+SCRIPT_DIR: Path = Path(os.path.dirname(os.path.abspath(__file__)))
+TARGET_DIR: Path = SCRIPT_DIR / "cmake"/ "lib"
 REPO_URL: Dict[str, str] = {
 	"github": "https://github.com/scanframe-org/sf-cmake.git",
 	"gitlab": "https://git.scanframe.com/library/cmake-lib.git",
@@ -55,7 +55,7 @@ def do_clone(args: argparse.Namespace) -> int:
 		text=True,
 	)
 	if result.returncode != 0:
-		print(f"Error: git clone failed.\n{result.stderr}", file=sys.stderr)
+		print(f"Error: git clone failed.\n{result.stderr}")
 		return result.returncode
 	print(f"Successfully cloned cmake-lib at tag {args.tag}.")
 	return 0
@@ -72,12 +72,12 @@ def do_extract(args: argparse.Namespace) -> int:
 	# Create parent directory if needed
 	TARGET_DIR.parent.mkdir(parents=True, exist_ok=True)
 	# Download the tar.gz file
-	tar_path = TARGET_DIR.parent / f"sf-cmake-lib-{args.tag}.tar.gz"
+	tar_path = Path("/tmp") / f"sf-cmake-lib-{args.tag}.tar.gz"
 	print(f"Downloading to: {tar_path}")
 	try:
 		urllib.request.urlretrieve(tar_url, str(tar_path))
 	except Exception as ex:
-		print(f"Error: Failed to download file: {ex}", file=sys.stderr)
+		print(f"Error: Failed to download file: {ex}")
 		return 1
 	# Extract the tar.gz file
 	print(f"Extracting to: {TARGET_DIR}")
@@ -105,7 +105,7 @@ def do_extract(args: argparse.Namespace) -> int:
 			TARGET_DIR.mkdir(parents=True, exist_ok=True)
 			tf.extractall(TARGET_DIR, members=extract_members)
 	except Exception as ex:
-		print(f"Error: Failed to extract tar.gz file: {ex}", file=sys.stderr)
+		print(f"Error: Failed to extract archive file: {ex}")
 		tar_path.unlink(missing_ok=True)
 		return 1
 	# Clean up the tar.gz file
@@ -122,7 +122,7 @@ def do_create_symlink() -> int:
 	build_py_target = TARGET_DIR / "bin" / "build.py"
 	symlink_path = Path("build.py")
 	if not build_py_target.exists():
-		print(f"Error: Target '{build_py_target}' does not exist. Cannot create symlink.", file=sys.stderr)
+		print(f"Error: Target '{build_py_target}' does not exist. Cannot create symlink.")
 		return 1
 	# Check if symlink already exists and points to the correct target
 	if symlink_path.is_symlink():
@@ -199,8 +199,7 @@ def main() -> int:
 		return rc
 	# Run 'build.py project'.
 	is_pipeline: bool = os.environ.get("CI", "false") == "true"
-	script: str = os.path.join(SCRIPT_DIR, "build.py")
-	cmd: List[str] = [sys.executable, "-u", script, "project"] + args_right
+	cmd: List[str] = [sys.executable, "-u", str(SCRIPT_DIR / "build.py"), "project"] + args_right
 	# The output seems not visible in the pipeline.
 	proc: subprocess.CompletedProcess = subprocess.run(cmd, capture_output=is_pipeline, text=True)
 	if is_pipeline:
