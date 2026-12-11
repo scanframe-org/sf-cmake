@@ -68,18 +68,19 @@ def do_extract(args: argparse.Namespace) -> int:
 		return 0
 	# Build the GitHub tar.gz URL from the repo URL and tag.
 	tar_url = REPO_DL_ZIP[args.source].replace("$$", args.tag)
+	print(f"Downloading from URL:{tar_url}")
 	# Create parent directory if needed
 	TARGET_DIR.parent.mkdir(parents=True, exist_ok=True)
 	# Download the tar.gz file
 	tar_path = TARGET_DIR.parent / f"sf-cmake-lib-{args.tag}.tar.gz"
-	print(f"Downloading {tar_url}...")
+	print(f"Downloading to: {tar_path}")
 	try:
 		urllib.request.urlretrieve(tar_url, str(tar_path))
-	except urllib.error.URLError as e:
-		print(f"Error: Failed to download tar.gz file.\n{e}", file=sys.stderr)
+	except Exception as ex:
+		print(f"Error: Failed to download file: {ex}", file=sys.stderr)
 		return 1
 	# Extract the tar.gz file
-	print(f"Extracting to {TARGET_DIR}...")
+	print(f"Extracting to: {TARGET_DIR}")
 	try:
 		with tarfile.open(tar_path, "r:gz") as tf:
 			members = tf.getmembers()
@@ -103,13 +104,13 @@ def do_extract(args: argparse.Namespace) -> int:
 				raise ValueError("Archive must contain exactly one top-level directory.")
 			TARGET_DIR.mkdir(parents=True, exist_ok=True)
 			tf.extractall(TARGET_DIR, members=extract_members)
-	except Exception as e:
-		print(f"Error: Failed to extract tar.gz file.\n{e}", file=sys.stderr)
+	except Exception as ex:
+		print(f"Error: Failed to extract tar.gz file: {ex}", file=sys.stderr)
 		tar_path.unlink(missing_ok=True)
 		return 1
 	# Clean up the tar.gz file
 	tar_path.unlink()
-	print(f"Successfully extracted cmake-lib at tag {args.tag}.")
+	print(f"Successfully extracted cmake-lib at tag '{args.tag}'.")
 	return 0
 
 
