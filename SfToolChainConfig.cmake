@@ -196,11 +196,13 @@ set(CMAKE_AR \"${_BinDir}/x86_64-w64-mingw32-gcc-ar\")
 set(CMAKE_NM \"${_BinDir}/x86_64-w64-mingw32-gcc-nm\")
 set(CMAKE_LINKER \"${_BinDir}/x86_64-w64-mingw32-gcc-ld\")
 set(CMAKE_STRIP \"${_BinDir}/x86_64-w64-mingw32-gcc-strip\")
+# Find the correct packages for the cross-compiler.
 set(CMAKE_FIND_ROOT_PATH \"/usr/x86_64-w64-mingw32\")
 # Adjust the default behavior of the find commands:
 # search headers and libraries in the target environment
-set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+#set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+#set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+#set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 # Search programs in the host environment
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 ")
@@ -214,11 +216,13 @@ set(CMAKE_CXX_COMPILER \"i686-w64-mingw32-c++\")
 set(CMAKE_RC_COMPILER \"i686-w64-mingw32-windres\")
 set(CMAKE_RANLIB \"i686-w64-mingw32-ranlib\")
 set(CMAKE_STRIP \"i686-w64-mingw32-strip\")
-set(CMAKE_FIND_ROOT_PATH \"/usr/bin\")
+## Find the correct packages for the cross-compiler.
+set(CMAKE_FIND_ROOT_PATH \"/usr/x86_64-w64-mingw32\")
 # Adjust the default behavior of the find commands:
 # search headers and libraries in the target environment
-set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+#set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+#set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+#set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 # Search programs in the host environment
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 ")

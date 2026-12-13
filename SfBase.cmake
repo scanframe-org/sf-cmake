@@ -274,7 +274,10 @@ endfunction()
 
 ##!
 # Sf_FindLogo(<out-var> [EXTENSIONS <ext>...])
-# Find a logo in the repository.
+# Find a image file with 'logo' in its name the repository's directories just one deep.
+# [EXTENSIONS] Look for extensions in the order it is given.
+# [SKIP] First level directories to skip (default to 'lib').
+# When the <out-var> is undefined it is not found.
 #
 function(Sf_FindLogo _OutVar)
 	cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "EXTENSIONS;SKIP")
@@ -287,32 +290,32 @@ function(Sf_FindLogo _OutVar)
 	endif ()
 	# Resolve relative runtime output directory.
 	set(_runtime_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-	if(_runtime_dir AND NOT IS_ABSOLUTE "${_runtime_dir}")
+	if (_runtime_dir AND NOT IS_ABSOLUTE "${_runtime_dir}")
 		cmake_path(ABSOLUTE_PATH _runtime_dir BASE_DIRECTORY "${CMAKE_BINARY_DIR}")
-	endif()
+	endif ()
 	# Skip some directories when in the source.
-	foreach(_path "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" "${CMAKE_BINARY_DIR}" "${_runtime_dir}")
+	foreach (_path "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" "${CMAKE_BINARY_DIR}" "${_runtime_dir}")
 		cmake_path(IS_PREFIX CMAKE_SOURCE_DIR "${_path}" NORMALIZE _is_in_source)
-		if(_is_in_source)
+		if (_is_in_source)
 			file(RELATIVE_PATH _relative_path "${CMAKE_SOURCE_DIR}" "${_path}")
 			string(REGEX MATCH "^[^/]+" _dir_name "${_relative_path}")
 			list(APPEND _arg_SKIP "${_dir_name}")
-		endif()
+		endif ()
 	endforeach ()
 	file(GLOB _subdirs LIST_DIRECTORIES TRUE RELATIVE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/*")
 	list(FILTER _subdirs EXCLUDE REGEX "^\\.")
 	set(_directories "")
-	foreach(_subdir IN LISTS _subdirs)
+	foreach (_subdir IN LISTS _subdirs)
 		# Skip any non-directory.
-		if(NOT IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${_subdir}")
+		if (NOT IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${_subdir}")
 			continue()
-		endif()
-		if(_subdir IN_LIST _arg_SKIP)
+		endif ()
+		if (_subdir IN_LIST _arg_SKIP)
 			continue()
-		endif()
+		endif ()
 		list(APPEND _directories "${_subdir}")
 	endforeach ()
-	foreach(_subdir IN LISTS _directories)
+	foreach (_subdir IN LISTS _directories)
 		set(_full_dir "${CMAKE_SOURCE_DIR}/${_subdir}")
 		foreach (_extension IN LISTS _arg_EXTENSIONS)
 			file(GLOB _candidates RELATIVE "${CMAKE_SOURCE_DIR}" "${_full_dir}/*.${_extension}")
@@ -324,21 +327,36 @@ function(Sf_FindLogo _OutVar)
 					return()
 				endif ()
 			endif ()
-		endforeach()
-	endforeach()
+		endforeach ()
+	endforeach ()
 endfunction()
 
 
 ##!
-# Appends the passed relative directory to the CMAKE_PREFIX_PATH.
-# When the directory does not exist it bails out with a fatal error.
+# Sf_AppendCmakePrefixPath(<dir> [PREFIX] [MODULE])
+# Appends the passed relative directory to the 'CMAKE_PREFIX_PATH' or 'CMAKE_MODULE_PATH' variable.
+# On a Windows it turns a UNC path into real path using a drive.
+# When the directory does not exist it fails with a fatal error.
 #
-function(Sf_AppendCmakePrefixPath _Dir)
+function(Sf_AppendPath _Dir)
+	cmake_parse_arguments(PARSE_ARGV 1 _arg "PREFIX;MODULE" "" "")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
+	if (NOT DEFINED _arg_PREFIX AND NOT DEFINED _arg_MODULE)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Missing argument 'PREFIX' or 'MODULE' !")
+	endif ()
+	if (_arg_PREFIX)
+		set(_var PREFIX)
+	else ()
+		set(_var MODULE)
+	endif ()
+	# Get the real path with a drive in Windows when a UNC path is given.
 	Sf_GetFilenameComponent(_RealDir "${CMAKE_CURRENT_LIST_DIR}/${_Dir}" REALPATH)
 	if (EXISTS "${_RealDir}")
-		set(_path "${CMAKE_PREFIX_PATH}")
+		set(_path "${CMAKE_${_var}_PATH}")
 		list(APPEND _path "${_RealDir}")
-		set(CMAKE_PREFIX_PATH "${_path}" PARENT_SCOPE)
+		set(CMAKE_${_var}_PATH "${_path}" PARENT_SCOPE)
 	else ()
 		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}(): Directory '${_Dir}' not found! ")
 	endif ()
@@ -1311,8 +1329,6 @@ function(Sf_AddTest _Target)
 			# When NOT compiling Windows assume Linux build and use a shell script.
 			set(_Script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/bin/LinuxExec.sh")
 		endif ()
-		# TODO: Property 'CROSSCOMPILING_EMULATOR' seems not to be working.
-		#set_target_properties(my_exe PROPERTIES CROSSCOMPILING_EMULATOR "/usr/bin/qemu-arm;-L;/usr/arm-linux-gnueabihf")
 		# Add the test using a script setting correct paths for finding dynamic libraries and executing a different architecture.
 		add_test(NAME "${_Target}"
 			# Optional script when cross-compiling.
@@ -1433,9 +1449,9 @@ function(Sf_AddTestCoverageReport)
 	if (NOT DEFINED _arg_OUTPUT)
 		set(_arg_OUTPUT "bin/gcov")
 	endif ()
-	if(NOT IS_ABSOLUTE "${_arg_OUTPUT}")
+	if (NOT IS_ABSOLUTE "${_arg_OUTPUT}")
 		string(PREPEND _arg_OUTPUT "${CMAKE_SOURCE_DIR}/")
-	endif()
+	endif ()
 	# Assign the default for the options.
 	if (NOT DEFINED _arg_OPTIONS)
 		set(_arg_OPTIONS --html flat --json --cleanup --verbose)
@@ -1443,20 +1459,20 @@ function(Sf_AddTestCoverageReport)
 	# Set the auto discovered coverage directories default when not given.
 	if (NOT DEFINED _arg_DIRECTORIES)
 		Sf_CoverageSourceDirectories(_arg_DIRECTORIES)
-	endif()
+	endif ()
 	# Need a coverage build.
 	if (NOT CMAKE_BUILD_TYPE STREQUAL "Coverage")
 		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: This is not a coverage build.")
 		return()
 	endif ()
-#[[
-	# Retrieve all test targets from this project.
-	Sf_GetAllTests(_test_targets "${CMAKE_SOURCE_DIR}" TRUE)
-	if (NOT _test_targets OR NOT TARGET GTest::gtest)
-		message(NOTICE "${CMAKE_CURRENT_FUNCTION}: No tests found of Gtest library for coverage testing!")
-		return()
-	endif ()
-]]
+	#[[
+		# Retrieve all test targets from this project.
+		Sf_GetAllTests(_test_targets "${CMAKE_SOURCE_DIR}" TRUE)
+		if (NOT _test_targets OR NOT TARGET GTest::gtest)
+			message(NOTICE "${CMAKE_CURRENT_FUNCTION}: No tests found of Gtest library for coverage testing!")
+			return()
+		endif ()
+	]]
 	# Get the actual real output directory.
 	Sf_GetFilenameComponent(_arg_OUTPUT "${_arg_OUTPUT}" REALPATH)
 	# Check if the output directory exists and if not create it..
@@ -1475,10 +1491,10 @@ function(Sf_AddTestCoverageReport)
 		WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
 		COMMAND_EXPAND_LISTS
 	)
-#[[
-	# Ensure this test is run after the ones adding coverage information.
-	set_property(TEST "${_arg_NAME}" PROPERTY DEPENDS "${_test_targets}")
-]]
+	#[[
+		# Ensure this test is run after the ones adding coverage information.
+		set_property(TEST "${_arg_NAME}" PROPERTY DEPENDS "${_test_targets}")
+	]]
 	# In case of GoogleTests the tests are not available.
 	set_tests_properties("${_arg_NAME}" PROPERTIES FIXTURES_CLEANUP "${SF_COVERAGE_FIXTURES}" RUN_SERIAL TRUE)
 endfunction()
@@ -2135,6 +2151,7 @@ function(Sf_ToolChainInfo)
 		message(STATUS "System            : ${CMAKE_SYSTEM}")
 		message(STATUS "Host System       : ${CMAKE_HOST_SYSTEM}")
 		message(STATUS "Cross Compiling   : ${CMAKE_CROSSCOMPILING}")
+		message(STATUS "Cross Cmp.Emulator: ${CMAKE_CROSSCOMPILING_EMULATOR}")
 		message(STATUS "System Info File  : ${CMAKE_SYSTEM_INFO_FILE}")
 		message(STATUS "System Processor  : ${CMAKE_SYSTEM_PROCESSOR}")
 		message(STATUS "Host Sys.Processor: ${CMAKE_HOST_SYSTEM_PROCESSOR}")
@@ -2183,6 +2200,26 @@ function(Sf_ToolChainInfo)
 		endforeach ()
 		list(POP_BACK CMAKE_MESSAGE_INDENT)
 	endif ()
+endfunction()
+
+function(Sf_SetCrosscompilingEmulator)
+	# Set global emulator for tests in CTest when cross-compiling.
+	if (CMAKE_CROSSCOMPILING)
+		# Check if it is already set and bailout.
+		if (NOT CMAKE_CROSSCOMPILING_EMULATOR STREQUAL "")
+			return()
+		endif ()
+		if (WIN32 AND CMAKE_HOST_LINUX)
+			# Check if Wine Windows emulator is installed.
+			find_program(WINE_EXECUTABLE "wine")
+			set(CMAKE_CROSSCOMPILING_EMULATOR "${WINE_EXECUTABLE}")
+		elseif (LINUX AND CMAKE_HOST_LINUX)
+			# Check if the required QEMU emulator is installed.
+			find_program(QEMU_EXECUTABLE "qemu-${CMAKE_SYSTEM_PROCESSOR}-static")
+			set(CMAKE_CROSSCOMPILING_EMULATOR "${QEMU_EXECUTABLE}")
+		endif ()
+	endif ()
+	set(CMAKE_CROSSCOMPILING_EMULATOR "${CMAKE_CROSSCOMPILING_EMULATOR}" PARENT_SCOPE)
 endfunction()
 
 if (WIN32)
