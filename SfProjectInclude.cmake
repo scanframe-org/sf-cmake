@@ -48,8 +48,9 @@ elseif (SfBase_FOUND STREQUAL "1")
 	set(SfBase_FOUND 2)
 
 	if (SF_BUILD_QT)
-		# Get the Qt version from the 'build.ini' file.
-		ini_read_value(_QtVer "${CMAKE_SOURCE_DIR}/build.ini" "config" "qt-ver" "6.10.1")
+		# Get the Qt version from the 'build.ini' file or the ENVVAR 'SF_QT_VERSION' or finally the passed default.
+		Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "qt-ver"
+			ENVVAR "SF_QT_VERSION" DEFAULT "3.12.0")
 		# Install/fetch the Qt Libraries when ENV{QT_VER_DIR} is not set.
 		find_package(SfQtLibrary "${_QtVer}" CONFIG REQUIRED)
 	endif ()

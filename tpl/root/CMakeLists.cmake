@@ -18,6 +18,7 @@ Sf_ReportGitTagVersion("${_Versions}")
 list(GET _Versions 0 SF_GIT_TAG_VERSION)
 list(GET _Versions 1 SF_GIT_TAG_RC)
 list(GET _Versions 2 SF_GIT_TAG_COMMITS)
+unset(_Versions)
 
 # Start the top level project.
 project("devops-shared"
@@ -43,11 +44,17 @@ endif ()
 
 # Make sure builds do not wind up in the source directory.
 find_package(SfBuildCheck CONFIG REQUIRED)
+# When QT is required for building.
 if (SF_BUILD_QT)
-	# Get the Qt version from the 'build.ini' file.
-	ini_read_value(_QtVer "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "qt-ver" "6.10.1")
-	# Install/fetch the Qt Libraries when ENV{QT_VER_DIR} is not set.
-	find_package(SfQtLibrary "${_QtVer}" CONFIG REQUIRED)
+	# Get the Qt version from the 'SF_QT_VERSION' environment variable if possible.
+	Sf_ReadEnvironmentValue(_Version "SF_QT_VERSION")
+	# When not use the ini-file.
+	if (NOT _Version)
+		# Get the Qt version from the 'build.ini' file or the ENVVAR 'SF_QT_VERSION' or finally the passed default.
+		Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "qt-ver")
+	endif ()
+	# Install/fetch the Qt Libraries.
+	find_package(SfQtLibrary "${_Version}" CONFIG REQUIRED)
 endif ()
 
 # Set the C++ standard to 17 for all projects which is required for the SfCompiler package.
@@ -59,10 +66,10 @@ Sf_ToolChainInfo()
 
 if (SF_BUILD_TESTING)
 	# Pin the version for the SfCatch2 package other then the default.
-	ini_read_value(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "catch2-ver" "3.12.0")
+	Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "catch2-ver" DEFAULT "3.12.0")
 	find_package(SfCatch2 "${_Version}" CONFIG)
 	# Pin the version for the SfGoogleTest package other then the default.
-	ini_read_value(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "googletest-ver" "1.17.0")
+	Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "googletest-ver" DEFAULT "1.17.0")
 	find_package(SfGoogleTest "${_Version}" CONFIG REQUIRED)
 	# Prevents Catch2 from adding targets.
 	set_property(GLOBAL PROPERTY CTEST_TARGETS_ADDED 1)

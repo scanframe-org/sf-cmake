@@ -152,15 +152,52 @@ function(Sf_HasCommonBaseDir _OutVar _Path1 _Path2)
 	endif ()
 endfunction()
 
+##!
+# Sf_ReadEnvironment(<env-var> [DEFAULT <value>])
+#
+# Reads a environment variable.
+# <env-var> Environment variable to read from.
+# [DEFAULT] Default value for when the variable does not exist.
 ##
-# Reads a value from an ini-file.
+function(Sf_ReadEnvironmentValue _OutVar _VarName)
+	cmake_parse_arguments(PARSE_ARGV 2 _arg "" "DEFAULT" "")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
+	# Check if the environment variable was set and exists and use it.
+	if (DEFINED ENV{${_VarName}})
+		set(${_OutVar} "$ENV{${_VarName}}" PARENT_SCOPE)
+		# Check if the default is set and use it.
+	elseif (DEFINED arg_DEFAULT)
+		set(${_OutVar} "${arg_DEFAULT}" PARENT_SCOPE)
+		# Not able to resolve the value unset the variable.
+	else ()
+		unset(${_OutVar} PARENT_SCOPE)
+	endif ()
+endfunction()
+
+##!
+# Sf_ReadIniValue(<out-var> <ini-file> <section> <key> [DEFAULT <value>])
 #
-# ini_read_value(<out-var> <file> <section> <key> [DEFAULT <value>])
+# Reads a key value from an ini-file.
+# <out-var>  Result variable.
+# <ini-file> Inifile to read from.
+# <section>  Ini section to read from.
+# <key>      Key in the section to read.
+# [DEFAULT]  Default value for when the key does not exist or the environment variable.
+# When there is no value resolved the passed variable is unset and not defined in the parent scope.
 #
-# Sets <out-var> in the calling scope. When the file, section or key is missing, <out-var> is set to
-# the DEFAULT value, or left unset when no DEFAULT is given.
-function(ini_read_value _OutVar _IniFile _Section _Key)
-	Sf_GetOptionalArgument(_default 0 "${ARGN}")
+function(Sf_ReadIniValue _OutVar _IniFile _Section _Key)
+	cmake_parse_arguments(PARSE_ARGV 4 _arg "" "DEFAULT;ENVVAR" "")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
+	# Check if the environment variable was set and exists.
+	if (DEFINED _arg_ENVVAR AND DEFINED ENV{_arg_ENVVAR})
+		# USe it when found.
+		set(${_OutVar} "$ENV{_arg_ENVVAR}" PARENT_SCOPE)
+		return()
+	endif ()
 	set(found FALSE)
 	set(value "")
 	if (EXISTS "${_IniFile}")
@@ -186,10 +223,13 @@ function(ini_read_value _OutVar _IniFile _Section _Key)
 			endif ()
 		endforeach ()
 	endif ()
+	# Check if the key was found.
 	if (found)
 		set(${_OutVar} "${value}" PARENT_SCOPE)
-	elseif (DEFINED _default)
-		set(${_OutVar} "${_default}" PARENT_SCOPE)
+		# Check if the default value was set.
+	elseif (DEFINED _arg_DEFAULT)
+		set(${_OutVar} "${_arg_DEFAULT}" PARENT_SCOPE)
+		# Finally unset the parent scope variable.
 	else ()
 		unset(${_OutVar} PARENT_SCOPE)
 	endif ()
@@ -225,11 +265,6 @@ endfunction()
 # when requesting 'REALPATH' component.
 #
 function(Sf_GetFilenameComponent _out_var _file_path _component)
-	# Optional ARGS
-	set(_options)
-	set(_oneValueArgs)
-	set(_multiValueArgs)
-	cmake_parse_arguments(GFC "${_options}" "${_oneValueArgs}" "${_multiValueArgs}" ${ARGN})
 	# Call the original.
 	if (GFC_CACHE)
 		get_filename_component(_result "${_file_path}" ${_component} CACHE)
@@ -281,6 +316,9 @@ endfunction()
 #
 function(Sf_FindLogo _OutVar)
 	cmake_parse_arguments(PARSE_ARGV 1 _arg "" "" "EXTENSIONS;SKIP")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
+	endif ()
 	unset(${_OutVar})
 	if (NOT DEFINED _arg_EXTENSIONS)
 		set(_arg_EXTENSIONS svg webp png jpg jpeg)
