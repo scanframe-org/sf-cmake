@@ -47,6 +47,9 @@ elseif (SfBase_FOUND STREQUAL "1")
 	# Up the sentry value.
 	set(SfBase_FOUND 2)
 
+	# Set the global cross-compiler emulator.
+	Sf_SetCrosscompilingEmulator()
+
 	if (SF_BUILD_QT)
 		# Get the Qt version from the 'build.ini' file or the ENVVAR 'SF_QT_VERSION' or finally the passed default.
 		Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "qt-ver"

@@ -176,7 +176,7 @@ def file_list_sort(filepath: Path) -> int:
 			return 1, 0
 		with path.open(encoding="utf-8") as markdown_file:
 			if markdown_file.readline() != "---\n":
-				debug("Missing front-matter in: " + str(path))
+				debug("Front-matter missing in: " + str(path))
 				return 0, 999
 			front_matter_lines = []
 			for line in markdown_file:

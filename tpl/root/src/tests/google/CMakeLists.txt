@@ -17,4 +17,4 @@ target_link_libraries("${TEST_TARGET}" PRIVATE Sf::Hello)
 target_link_libraries(${TEST_TARGET} PRIVATE gtest)
 
 # Add the ctest application.
-Sf_AddTest("${TEST_TARGET}" "GoogleTest")
+Sf_AddTest("${TEST_TARGET}" LABEL "GoogleTest")

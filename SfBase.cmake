@@ -962,20 +962,19 @@ function(Sf_AddVersionResource _Target)
 endfunction()
 
 ##!
-# Adds an executable target as default or a shared library.
-# Also sets multiple items depending on the given flags.
-#
 # Sf_AddTarget(<target> [FLAGS <flag1> [<flag2> ...]] [EXECUTABLE] [SHARED] [STATIC] [VERSION] [SUFFIX] [EXIF])
 #
-# @param <target> Designated target.
-# @param [SHARED] Optional flag to create a shared library target.
-# @param [STATIC] Optional flag to create a static library target.
-# @param [FLAGS] Optional list of flags to handled targets.
-# @param [VERSION] Optional flag which adds the VERSION property using the current resolved Git version tag.
-# @param [SUFFIX] Optional flag which sets the '.bin' to targets on Linux.
-# @param [EXIF] Optional flag for adding a target with the 'exif_' prefixed name reporting target info after the build.
-# @param [COVERAGE] Optional flag which adds the target as an object for coverage (adds -coverage compiler option).
-# @param [EXCL_COV] Optional flag which exclude the target from a coverage build.
+# Adds an executable target as default or a shared library.
+# Also sets multiple items depending on the given flags.
+# <target> Designated target.
+# [SHARED] Optional flag to create a shared library target.
+# [STATIC] Optional flag to create a static library target.
+# [FLAGS] Optional list of flags to handled targets.
+# [VERSION] Optional flag which adds the VERSION property using the current resolved Git version tag.
+# [SUFFIX] Optional flag which sets the '.bin' to targets on Linux.
+# [EXIF] Optional flag for adding a target with the 'exif_' prefixed name reporting target info after the build.
+# [COVERAGE] Optional flag which adds the target as an object for coverage (adds -coverage compiler option).
+# [EXCL_COV] Optional flag which exclude the target from a coverage build.
 #
 function(Sf_AddTarget _Target)
 	set(_options VERSION SUFFIX EXIF SHARED STATIC COVERAGE EXCL_COV)
@@ -1350,41 +1349,37 @@ function(Sf_IncrementPatchVersion _Version _OutVar)
 endfunction()
 
 ##!
+# Sf_AddTest(<target> [NAME <test-name>] [LABEL <label>...])
+#
 # Calls native add_test() function using start scripts to set the library paths for Windows/Wine and Linux.
-# @param _Target Name of the target.
-# @param _Labels Optional labels for test execution selection.
+# <target> Name of the target.
+# [NAME]  Optional name for the test. Defaults to the target name.
+# [LABEL]  Optional labels for test execution selection.
+# [OPTIONS] Optional arguments on the command line like for catch2 '--order lex'.
 #
 function(Sf_AddTest _Target)
-	# When the first optional argument is given use it to set labels.
-	Sf_GetOptionalArgument(_Labels 0 "${ARGN}")
-	# Invoke a script when cross-compiling which makes normal test debugging not possible which is the case anyway.
-	# Somehow CMAKE_CROSSCOMPILING is not having the correct value at this point so SF_CROSSCOMPILING is used.
-	if (SF_CROSSCOMPILING)
-		# When target is a Windows build.
-		if (WIN32)
-			set(_Script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/bin/WineExec.sh")
-		else ()
-			# When NOT compiling Windows assume Linux build and use a shell script.
-			set(_Script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/bin/LinuxExec.sh")
-		endif ()
-		# Add the test using a script setting correct paths for finding dynamic libraries and executing a different architecture.
-		add_test(NAME "${_Target}"
-			# Optional script when cross-compiling.
-			COMMAND ${_Script} "$<TARGET_FILE_NAME:${_Target}>"
-			# Ensure the working directory is its own location.
-			WORKING_DIRECTORY "$<TARGET_FILE_DIR:${_Target}>"
-			COMMAND_EXPAND_LISTS
-		)
-	else ()
-		# Add the test using a script setting correct paths for finding dynamic libraries and executing a different architecture.
-		add_test(NAME "${_Target}"
-			# Optional script when cross-compiling.
-			COMMAND "$<TARGET_FILE_NAME:${_Target}>"
-			# Ensure the working directory is its own location.
-			WORKING_DIRECTORY "$<TARGET_FILE_DIR:${_Target}>"
-			COMMAND_EXPAND_LISTS
-		)
+	cmake_parse_arguments(PARSE_ARGV 1 _arg "" "NAME" "LABEL;OPTIONS")
+	if (_arg_UNPARSED_ARGUMENTS)
+		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
 	endif ()
+	# When not given set the name as the target name.
+	if (NOT DEFINED _arg_NAME)
+		set(_arg_NAME "${_Target}")
+	endif ()
+	# Add the test using a script setting correct paths for finding dynamic libraries
+	# and executing a different architecture.
+	add_test(
+		# The test
+		NAME "${_arg_NAME}"
+		# Command must be the executable target to make the emulator take effect.
+		# Do NOT use: "$<TARGET_FILE_NAME:${_Target}>"
+		COMMAND "${_Target}"  ${_arg_OPTIONS}
+		# Ensure the working directory is its own location.
+		WORKING_DIRECTORY "$<TARGET_FILE_DIR:${_Target}>"
+		COMMAND_EXPAND_LISTS
+	)
+	# When the test is used for coverage add the fixtures property to get the right order
+	# of execution, making the report generating test last.
 	Sf_HasTargetFlag(_is_flag "${_Target}" "cov")
 	if (_is_flag)
 		set_tests_properties("${_Target}" PROPERTIES FIXTURES_REQUIRED "${SF_COVERAGE_FIXTURES}")
@@ -1398,25 +1393,31 @@ function(Sf_AddTest _Target)
 	if (_LibDir)
 		if (WIN32)
 			# For Windows prepend the PATH.
-			set_tests_properties("${_Target}" PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<SHELL_PATH:${_LibDir}>")
+			set_tests_properties("${_Target}"
+				PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<SHELL_PATH:${_LibDir}>")
 		elseif (LINUX)
 			# For Linux prepend/set the LD_LIBRARY_PATH in case it was build using Docker with a different RUNPATH.
 			get_target_property(_LibDir "${_Target}" LIBRARY_OUTPUT_DIRECTORY)
 			if (NOT _LibDir)
 				set(_LibDir "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 			endif ()
-			set_tests_properties("${_Target}" PROPERTIES ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<SHELL_PATH:${_LibDir}>")
+			set_tests_properties("${_Target}"
+				PROPERTIES ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<SHELL_PATH:${_LibDir}>")
 		endif ()
 	endif ()
 	# Test if the argument was passed.
-	if (DEFINED _Labels)
-		set_tests_properties("${_Target}" PROPERTIES LABELS "${_Labels}")
+	if (DEFINED _arg_LABEL)
+		set_tests_properties("${_Target}" PROPERTIES LABELS "${_arg_LABEL}")
 	endif ()
+	# Add the cross compiler emulator property when needed.
+	Sf_SetCrosscompilingEmulator("${_Target}")
 endfunction()
 
 ##!
+# Sf_AddTargetForCoverage(<target>)
+#
 # Adds the passed target for coverage only when the build type is 'Coverage'.
-# @param _Target Designated target name.
+# <target> Designated target name.
 #
 function(Sf_AddTargetForCoverage _target)
 	# Set options only when the build type is coverage and the variable 'SF_COVERAGE_ONLY_TARGETS' is empty.
@@ -1569,8 +1570,10 @@ function(Sf_AddExamples _Files _Prefix)
 endfunction()
 
 ##!
+# Sf_SetRPath(<path>)
+#
 # Sets or appends the rpath property 'INSTALL_RPATH' for all compiled targets.
-# @param _Path A path string like "\${ORIGIN}:\${ORIGIN}/lib".
+# <path> A path string like "\${ORIGIN}:\${ORIGIN}/lib".
 #
 function(Sf_SetRPath _Path)
 	# Is a Linux only thing.
@@ -1607,8 +1610,8 @@ endfunction()
 # at the destination, preventing overwriting existing files/configurations.
 #
 # Mode 1:
-#   Sf_InstallSafe(FILE <oldname1> <newname1> [<oldname2> <newname2> ...] [COMPONENT <component>])
-#   @param FILE Takes pairs of arguments - <oldname> (source path) and <newname>
+#   Sf_InstallSafe(FILE <old-name1> <new-name1> [<old-name2> <new-name2> ...] [COMPONENT <component>])
+#   @param FILE Takes pairs of arguments - <old-name> (source path) and <new-name>
 #
 # Mode 2:
 #   Sf_InstallSafe(SOURCE <file1> [<file2> ...] DESTINATION <dir> [COMPONENT <component>])
@@ -1621,15 +1624,11 @@ endfunction()
 # Destination path is relative to CMAKE_INSTALL_PREFIX.
 #
 function(Sf_InstallSafe)
-	set(_options "")
-	set(_one_value_args DESTINATION COMPONENT)
-	set(_multi_value_args FILE SOURCE)
-	cmake_parse_arguments(_arg "${_options}" "${_one_value_args}" "${_multi_value_args}" ${ARGN})
+	cmake_parse_arguments(PARSE_ARGV 0 _arg "" "DESTINATION;COMPONENT" "FILE;SOURCE")
 	if (NOT _arg_COMPONENT)
 		set(_arg_COMPONENT "${CMAKE_INSTALL_DEFAULT_COMPONENT_NAME}")
 	endif ()
-
-	# Mode 1: FILE <oldname> <newname> [...]
+	# Mode 1: FILE <old-name> <new-name> [...]
 	if (_arg_FILE)
 		list(LENGTH _arg_FILE _file_len)
 		math(EXPR _is_even "${_file_len} % 2")
@@ -1649,7 +1648,6 @@ function(Sf_InstallSafe)
   endif()
 " COMPONENT "${_arg_COMPONENT}")
 		endforeach ()
-
 		# Mode 2: SOURCE <file>... DESTINATION <dir>
 	elseif (_arg_SOURCE)
 		if (NOT _arg_DESTINATION)
@@ -1671,20 +1669,16 @@ function(Sf_InstallSafe)
 endfunction()
 
 ##!
-# Sets $ORIGIN-relative RUNPATH/RPATH properties on the given targets only.
-#
 # sf_SetRunPath([TARGETS <target1> [<target2> ...]] [REPORT])
 #
-# @param TARGETS Optional list of targets to process. If omitted, all
-#        targets in the current project (via Sf_GetAllTargets) are used.
-# @param REPORT  Optional flag. If given, prints the resulting BUILD_RPATH
-#        and INSTALL_RPATH for each processed target.
+# Sets $ORIGIN-relative RUNPATH/RPATH properties on the given targets only.
+# [TARGETS] Optional list of targets to process. If omitted, all
+#           targets in the current project (via Sf_GetAllTargets) are used.
+# [REPORT]  Optional flag. If given, prints the resulting BUILD_RPATH
+#           and INSTALL_RPATH for each processed target.
 #
 function(Sf_SetRunPath)
-	set(_options REPORT)
-	set(_one_value_args)
-	set(_multi_value_args TARGETS)
-	cmake_parse_arguments(PARSE_ARGV 0 _arg "${_options}" "${_one_value_args}" "${_multi_value_args}")
+	cmake_parse_arguments(PARSE_ARGV 0 _arg "REPORT" "" "TARGETS")
 	if (_arg_UNPARSED_ARGUMENTS)
 		message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${_arg_UNPARSED_ARGUMENTS}")
 	endif ()
@@ -1849,8 +1843,10 @@ function(Sf_GetAllTargetDependencies _OutVar _Target)
 endfunction()
 
 ##!
+# Sf_TargetsInstall([<out-var>])
+#
 # Lazy way for a project to install all non-test targets in a project.
-# @param _executables Optional: Variable to return the executables in.
+# <out-var> Optional output variable to return all the executable targets in.
 #
 function(Sf_TargetsInstall)
 	# Get the optional variable name to store the executables in.
@@ -1952,7 +1948,9 @@ CMAKE_FIND_ROOT_PATH_MODE_PROGRAM=${CMAKE_FIND_ROOT_PATH_MODE_PROGRAM}
 endfunction()
 
 ##!
-# Call message() on each item in the given variable prefixed with an index number.
+# Sf_ListPath(<path> [PREFIX <msg-prefix>])
+#
+# Calls message() on each item in the given variable prefixed with an index number.
 # Use 'CMAKE_MESSAGE_INDENT' to prefix each message.
 #
 function(Sf_ListPath _Path)
@@ -1974,25 +1972,17 @@ function(Sf_ListPath _Path)
 	endforeach ()
 endfunction()
 
-#[[
-Retrieves dynamic library dependencies for a binary file.
-
-  Sf_GetDependencies(<out-var> <bin-file> [IGNORE_PATHS path1 ...])
-
-  <out-var>
-  Variable to store the resulting list of dependencies.
-
-  <bin-file>
-  Target binary file to analyze.
-
-  IGNORE_PATHS
-  Optional list of directory path prefixes to ignore.
-
-  RECURSE
-  Option to recurse through the dependencies.
-
-Requires CMAKE_LIBRARY_ARCHITECTURE to be defined when not building on Windows.
-]]
+##!
+# Sf_GetDependencies(<out-var> <bin-file> [IGNORE_PATHS <path> ...] [RECURSE])
+#
+# Retrieves dynamic library dependencies for a binary file.
+# <out-var> Variable to store the resulting list of dependencies.
+# <bin-file> Target binary file to analyze.
+# [IGNORE_PATHS] Optional list of directory path prefixes to ignore.
+# [RECURSE]  Option to recurse through the dependencies.
+#
+# Requires CMAKE_LIBRARY_ARCHITECTURE to be defined when not building on Windows.
+#
 function(Sf_GetDependencies _OutVar _BinFile)
 	# Parse the function arguments.
 	cmake_parse_arguments(PARSE_ARGV 2 _arg "RECURSE" "" "IGNORE_PATHS")
@@ -2047,18 +2037,13 @@ function(Sf_GetDependencies _OutVar _BinFile)
 	set("${_OutVar}" "${_bin_deps}" PARENT_SCOPE)
 endfunction()
 
-#[[
-Retrieves dynamic library dependency filenames for a binary file.
-
-  Sf_GetDependencyFilenames(<out-var> <bin-file>)
-
-  <out-var>
-  Variable to store the resulting list of dependency file names (recursive).
-
-  <bin-file>
-  Target binary file to analyze.
-
-]]
+##!
+# Sf_GetDependencyFilenames(<out-var> <bin-file>)
+#
+# Retrieves dynamic library dependency filenames for a binary file.
+# <out-var> Variable to store the resulting list of dependency file names (recursive).
+# <bin-file> Target binary file to analyze.
+#
 function(Sf_GetDependencyFilenames _OutVar _BinFile)
 	# Windows only knows the 'python' command.
 	find_program(PYTHON_EXECUTABLE NAMES "python3" "python" REQUIRED)
@@ -2080,17 +2065,19 @@ function(Sf_GetDependencyFilenames _OutVar _BinFile)
 	set("${_OutVar}" "${_deps}" PARENT_SCOPE)
 endfunction()
 
-#[[
-For a Windows executable target, downloads the 'mscms.dll' Wine fix (once) into
-'<binary-dir>/.sf' and copies it next to the executable after the build.
-Only needed (and only done) when Qt is version 6.12 or higher and the installed
-Wine has major version 11 or lower. Once the DLL exists in '<binary-dir>/.sf'
-the version checks are skipped since the DLL was needed then.
-To make Wine use the DLL, set the environment variable: WINEDLLOVERRIDES=mscms=n,b
-
-@param _target Executable target.
-@param _qt_version Version of Qt used for building like '6.12.0' .
-]]
+##!
+# Sf_Wine11DllFixForQt(<target> <qt_version>)
+#
+# For a Windows executable target, downloads the 'mscms.dll' Wine fix (once) into
+# '<binary-dir>/.sf' and copies it next to the executable after the build.
+# Only needed (and only done) when Qt is version 6.12 or higher and the installed
+# Wine has major version 11 or lower. Once the DLL exists in '<binary-dir>/.sf'
+# the version checks are skipped since the DLL was needed then.
+# To make Wine use the DLL, set the environment variable: WINEDLLOVERRIDES=mscms=n,b
+#
+# <target>      Executable target.
+# <_qt_version> Version of Qt used for building like '6.12.0'.
+#
 function(Sf_Wine11DllFixForQt _target _qt_version)
 	# Only applies when building for Windows.
 	if (NOT WIN32)
@@ -2168,6 +2155,8 @@ function(Sf_Wine11DllFixForQt _target _qt_version)
 endfunction()
 
 ##!
+# Sf_ToolChainInfo()
+#
 # Reports information about the CMake and sets compiler general
 # options depending on the selected compiler.
 #
@@ -2240,24 +2229,44 @@ function(Sf_ToolChainInfo)
 	endif ()
 endfunction()
 
+##!
+# Sf_SetCrosscompilingEmulator([<target>])
+#
+# When needed sets the 'CMAKE_CROSSCOMPILING_EMULATOR' variable is set.
+# When a <target> is given it sets only the target's 'CROSSCOMPILING_EMULATOR' property.
+#
 function(Sf_SetCrosscompilingEmulator)
+	Sf_GetOptionalArgument(_Target 0 "${ARGN}")
+	unset(_emulator)
 	# Set global emulator for tests in CTest when cross-compiling.
 	if (CMAKE_CROSSCOMPILING)
-		# Check if it is already set and bailout.
-		if (NOT CMAKE_CROSSCOMPILING_EMULATOR STREQUAL "")
-			return()
-		endif ()
 		if (WIN32 AND CMAKE_HOST_LINUX)
 			# Check if Wine Windows emulator is installed.
 			find_program(WINE_EXECUTABLE "wine")
-			set(CMAKE_CROSSCOMPILING_EMULATOR "${WINE_EXECUTABLE}")
+			if (WINE_EXECUTABLE)
+				set(_emulator "${WINE_EXECUTABLE}")
+			endif ()
 		elseif (LINUX AND CMAKE_HOST_LINUX)
 			# Check if the required QEMU emulator is installed.
 			find_program(QEMU_EXECUTABLE "qemu-${CMAKE_SYSTEM_PROCESSOR}-static")
-			set(CMAKE_CROSSCOMPILING_EMULATOR "${QEMU_EXECUTABLE}")
+			if (QEMU_EXECUTABLE)
+				set(_emulator "${QEMU_EXECUTABLE}")
+			endif ()
+		else ()
+			message(WARNING "${CMAKE_CURRENT_FUNCTION}: No emulator for current cross-compiler (${CMAKE_SYSTEM_NAME}).")
+		endif ()
+		# When an emulator was found.
+		if (DEFINED _emulator)
+			# When a target was passed.
+			if (DEFINED _Target)
+				set_target_properties("${_Target}" PROPERTIES CROSSCOMPILING_EMULATOR "${_emulator}")
+					message(STATUS "Set target '${_Target}' emulator property to: ${_emulator}")
+			else()
+				# Set the global variable at the parent scope.
+				set(CMAKE_CROSSCOMPILING_EMULATOR "${_emulator}" PARENT_SCOPE)
+			endif ()
 		endif ()
 	endif ()
-	set(CMAKE_CROSSCOMPILING_EMULATOR "${CMAKE_CROSSCOMPILING_EMULATOR}" PARENT_SCOPE)
 endfunction()
 
 if (WIN32)

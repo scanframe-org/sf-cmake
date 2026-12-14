@@ -23,4 +23,4 @@ target_include_directories("${TEST_TARGET}" PRIVATE "../..")
 target_link_libraries(${TEST_TARGET} PRIVATE Catch2::Catch2 nlohmann_json::nlohmann_json)
 
 # Add the as a test application under the label 'Catch2'.
-Sf_AddTest("${TEST_TARGET}" "Catch2")
+Sf_AddTest("${TEST_TARGET}" LABEL "Catch2")
