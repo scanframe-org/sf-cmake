@@ -1382,7 +1382,7 @@ function(Sf_AddTest _Target)
 	# of execution, making the report generating test last.
 	Sf_HasTargetFlag(_is_flag "${_Target}" "cov")
 	if (_is_flag)
-		set_tests_properties("${_Target}" PROPERTIES FIXTURES_REQUIRED "${SF_COVERAGE_FIXTURES}")
+		set_tests_properties("${_arg_NAME}" PROPERTIES FIXTURES_REQUIRED "${SF_COVERAGE_FIXTURES}")
 	endif ()
 	# Location of dynamic libraries.
 	get_target_property(_LibDir "${_Target}" LIBRARY_OUTPUT_DIRECTORY)
@@ -1393,7 +1393,7 @@ function(Sf_AddTest _Target)
 	if (_LibDir)
 		if (WIN32)
 			# For Windows prepend the PATH.
-			set_tests_properties("${_Target}"
+			set_tests_properties("${_arg_NAME}"
 				PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<SHELL_PATH:${_LibDir}>")
 		elseif (LINUX)
 			# For Linux prepend/set the LD_LIBRARY_PATH in case it was build using Docker with a different RUNPATH.
@@ -1401,13 +1401,13 @@ function(Sf_AddTest _Target)
 			if (NOT _LibDir)
 				set(_LibDir "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 			endif ()
-			set_tests_properties("${_Target}"
+			set_tests_properties("${_arg_NAME}"
 				PROPERTIES ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<SHELL_PATH:${_LibDir}>")
 		endif ()
 	endif ()
 	# Test if the argument was passed.
 	if (DEFINED _arg_LABEL)
-		set_tests_properties("${_Target}" PROPERTIES LABELS "${_arg_LABEL}")
+		set_tests_properties("${_arg_NAME}" PROPERTIES LABELS "${_arg_LABEL}")
 	endif ()
 	# Add the cross compiler emulator property when needed.
 	Sf_SetCrosscompilingEmulator("${_Target}")
