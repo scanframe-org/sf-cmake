@@ -2771,12 +2771,22 @@ Choices are depended on the host platform:
 		dir_tpl = os.path.join(RUN_DIR, dir_cmake_lib, "tpl")
 		py_script = os.path.splitext(os.path.basename(__file__))
 		# Template files and their destinations.
-		tpl_files = [("default.clang-format", [".clang-format"]), ("default.gitignore", [".gitignore"]),
-			("git-pre-commit-hook.sh", [".git", "hooks", "pre-commit"]), ("CMakePresets.json", ["CMakePresets.json"]),
-			("CMakeLists.cmake", ["CMakeLists.txt"]), ("README.md", ["README.md"]), ("AGENTS.md", ["AGENTS.md"]),
-			("", [str(py_script[0] + py_script[1])]), ("", [str(py_script[0] + ".ini")])]
+		tpl_files: list[tuple[str | list[str], list[str]]] = [
+			(["inc", "base-config-presets.json"], ["cmake", "base-config-presets.json"]),
+			("default.clang-format", [".clang-format"]),
+			("default.gitignore", [".gitignore"]),
+			("git-pre-commit-hook.sh", [".git", "hooks", "pre-commit"]),
+			("CMakePresets.json", ["CMakePresets.json"]),
+			("CMakeLists.cmake", ["CMakeLists.txt"]),
+			("README.md", ["README.md"]),
+			("AGENTS.md", ["AGENTS.md"]),
+			("", [str(py_script[0] + py_script[1])]), ("", [str(py_script[0] + ".ini")])
+		]
 		# Template files not to be added to git.
-		tpl_files_ignored = [("user.cmake", ["user.cmake"]), ("CMakeUserPresets.json", ["CMakeUserPresets.json"])]
+		tpl_files_ignored = [
+			("user.cmake", ["user.cmake"]),
+			("CMakeUserPresets.json", ["CMakeUserPresets.json"])
+		]
 		# Template directories to copy from and to using lists.
 		tpl_dirs = [(["cpack"], ["cmake", "cpack"])]
 		# Check if Git is part of the project.
@@ -2803,7 +2813,7 @@ Choices are depended on the host platform:
 				}
 				# Only add these options when '__DEV' is set.
 				if RUN_ENV.get("__DEV"):
-					clone_options["zipfile@https://www.scanframe.com/export/cmake-lib.zip"] = "Zipped (dev only)"
+					clone_options["zipfile@https://app.scanframe.com/export/cmake-lib.zip"] = "Zipped (dev only)"
 				if selected := ask_selection(
 					options=clone_options,
 					title="Project template repository?"):
@@ -2864,8 +2874,14 @@ Choices are depended on the host platform:
 							logger.debug(f"~ Not copying dir tree from '{dir_src}'")
 				# Iterate through all the files with their final destinations.
 				for entry in tpl_files + tpl_files_ignored:
-					# From the source filepath.
-					src_file = os.path.join(dir_tpl, "root", entry[0])
+					# Form the source filepath.
+					src_file: str
+					# When a string is provided, assume it is a relative path from the template directory.
+					if isinstance(entry[0], str):
+						src_file = os.path.join(dir_tpl, "root", str(entry[0]))
+					# When a list of strings is provided, assume it is a relative path from the 'cmake/lib' directory.
+					else:
+						src_file = os.path.join(dir_cmake_lib, *entry[0])
 					# Form the actual destination filepath.
 					dst_file = os.path.join(RUN_DIR, *entry[1])
 					# Check if the destination file already exists and skip it if it does.

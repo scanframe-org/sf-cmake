@@ -47,6 +47,21 @@ elseif (SfBase_FOUND STREQUAL "1")
 	# Up the sentry value.
 	set(SfBase_FOUND 2)
 
+	# TODO: Should this not be set in the toolchain file.
+	# Some how the project at this stage has not initialize required variables yet.
+	if(NOT DEFINED WIN32)
+		# Some how the project did not initialize this variable yet.
+		if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+			set(WIN32 1)
+			set(LINUX 0)
+		endif()
+	endif()
+	if(NOT DEFINED LINUX)
+		if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+			set(LINUX 1)
+		endif()
+	endif()
+
 	# Set the global cross-compiler emulator.
 	Sf_SetCrosscompilingEmulator()
 
