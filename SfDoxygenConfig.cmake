@@ -16,6 +16,10 @@ include(FetchContent)
 # @param [PLANTUML] PlantUML version to download, or an empty value to disable PlantUML.
 #
 function(Sf_AddDoxygenDocument _Target)
+	if (TARGET "${_Target}")
+		message(STATUS "${CMAKE_CURRENT_FUNCTION}: Skipping since target '${_Target}' already exists.")
+		return()
+	endif ()
 	# Location of the doxygen configuration file in the binary directory.
 	set(_bin_dir "${CMAKE_BINARY_DIR}/.docs")
 	set(_options THEME)

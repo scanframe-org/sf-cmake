@@ -39,6 +39,8 @@ if (NOT DEFINED SfBase_FOUND)
 	list(GET _Versions 0 SF_GIT_TAG_VERSION)
 	list(GET _Versions 1 SF_GIT_TAG_RC)
 	list(GET _Versions 2 SF_GIT_TAG_COMMITS)
+	# Convert the versions list to a string.
+	Sf_VersionToString(SF_VERSION "${_Versions}")
 	unset(_Versions)
 
 elseif (SfBase_FOUND STREQUAL "1")
@@ -65,12 +67,15 @@ elseif (SfBase_FOUND STREQUAL "1")
 	# Set the global cross-compiler emulator.
 	Sf_SetCrosscompilingEmulator()
 
+	# Add top target for displaying info on the compiled target where Sf_AddExifTarget() is called on.
+	add_custom_target("exif" ALL)
+
 	if (SF_BUILD_QT)
 		# Get the Qt version from the 'build.ini' file or the ENVVAR 'SF_QT_VERSION' or finally the passed default.
-		Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "qt-ver"
+		Sf_ReadIniValue(_Version "${CMAKE_SOURCE_DIR}/build.ini" "config" "qt-ver"
 			ENVVAR "SF_QT_VERSION" DEFAULT "3.12.0")
 		# Install/fetch the Qt Libraries when ENV{QT_VER_DIR} is not set.
-		find_package(SfQtLibrary "${_QtVer}" CONFIG REQUIRED)
+		find_package(SfQtLibrary "${_Version}" CONFIG REQUIRED)
 	endif ()
 	# Only override the project version from the Git tag when the project when one is set and the git version is greater.
 	if (NOT CMAKE_PROJECT_VERSION STREQUAL "" AND CMAKE_PROJECT_VERSION VERSION_LESS "${SF_GIT_TAG_VERSION}")
@@ -82,6 +87,9 @@ elseif (SfBase_FOUND STREQUAL "3")
 	message(STATUS "Inject Final: ${CMAKE_CURRENT_LIST_FILE}")
 	# Set sentry.
 	set(SfBase_FOUND 3)
+
+	# Show all information on the current toolchain and system and host.
+	Sf_ToolChainInfo()
 	# Get all declared targets.
 	Sf_GetAllTargets(_targets "${CMAKE_SOURCE_DIR}" TRUE)
 	# Apply the run path to the targets.
@@ -89,14 +97,17 @@ elseif (SfBase_FOUND STREQUAL "3")
 	# Apply flags.
 	Sf_AutoFlagTargets(TARGETS ${_targets} NOTIFY)
 	# Add doxygen project when SfDoxygen was found.
-	find_package(SfDoxygen 1.16.1 CONFIG QUIET)
-	if (SfDoxygen_FOUND)
-		# Include Markdown files recursively except for the root of the project.
-		set(_md_includes "*.md" "doc/*.md" "docs/*.md" "src/*.md")
-		# Add the 'document' target using auto selected main page.
-		Sf_AddDoxygenDocument("document" THEME INCLUDE ${_md_includes} MAIN "*")
+	if (NOT SfDoxygen_FOUND)
+		find_package(SfDoxygen 1.16.1 CONFIG QUIET)
 	endif ()
-
+	if (SfDoxygen_FOUND)
+		# Add the 'document' target using auto selected main page.
+		Sf_AddDoxygenDocument("document" THEME
+			# Include Markdown files recursively except for the root of the project.
+			INCLUDE "*.md" "doc/*.md" "docs/*.md" "src/*.md"
+			MAIN "*"
+		)
+	endif ()
 	# Add package build config when not building coverage.
 	if (CMAKE_BUILD_TYPE STREQUAL "Coverage")
 		# Coverage report generator in the form af a test is added and executed last due to added dependencies.

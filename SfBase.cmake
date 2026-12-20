@@ -1176,7 +1176,7 @@ function(Sf_AutoFlagTargets)
 			# Get the target linked libraries.
 			get_target_property(_libs ${_target} LINK_LIBRARIES)
 			set(_flags)
-			if (SF_BUILD_QT AND "Qt${QT_VERSION_MAJOR}::Core" IN_LIST _libs)
+			if (SF_BUILD_QT AND "Qt::Core" IN_LIST _libs)
 				list(APPEND _flags "qt")
 			endif ()
 			# Get the target source directory.
@@ -1190,7 +1190,7 @@ function(Sf_AutoFlagTargets)
 			# When the target is an executable.
 			if (_type STREQUAL "EXECUTABLE")
 				# And when Qt?::Gui is linked.
-				if (SF_BUILD_QT AND "Qt${QT_VERSION_MAJOR}::Gui" IN_LIST _libs)
+				if (SF_BUILD_QT AND "Qt::Gui" IN_LIST _libs)
 					# Set the target flag 'gui'.
 					list(APPEND _flags "gui")
 					# And when not.
@@ -1483,6 +1483,10 @@ function(Sf_AddTestCoverageReport)
 	# Assign the default for the name.
 	if (NOT DEFINED _arg_NAME)
 		set(_arg_NAME "coverage-report")
+	endif ()
+	if (TEST "${_arg_NAME}")
+		message(STATUS "${CMAKE_CURRENT_FUNCTION}: Skipping since test '${_arg_NAME}' already exists.")
+		return()
 	endif ()
 	# Assign the default output directory when not given.
 	if (NOT DEFINED _arg_OUTPUT)

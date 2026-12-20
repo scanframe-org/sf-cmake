@@ -1,3 +1,7 @@
+if (SfDoxygen_FOUND)
+	return()
+endif ()
+
 # Find the executable.
 if ("${CMAKE_HOST_SYSTEM_NAME}" STREQUAL "Linux")
 	find_program(DOXYGEN_EXECUTABLE
