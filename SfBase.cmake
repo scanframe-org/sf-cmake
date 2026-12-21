@@ -945,11 +945,11 @@ function(Sf_AddVersionResource _Target)
 	set(RC_Comments "Build on '${CMAKE_HOST_SYSTEM_NAME} ${CMAKE_HOST_SYSTEM_PROCESSOR} ${CMAKE_HOST_SYSTEM_VERSION}' (${CMAKE_C_COMPILER_ID})")
 	# Set input and output files for the generation of the actual config file.
 	if (WIN32)
-		set(_FileIn "${SfBase_DIR}/tpl/res/version.rc")
+		set(_FileIn "${CMAKE_CURRENT_LIST_DIR}/tpl/res/version.rc")
 		# Assemble the file out.
 		set(_FileOut "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
 	else ()
-		set(_FileIn "${SfBase_DIR}/tpl/res/version.cpp")
+		set(_FileIn "${CMAKE_CURRENT_LIST_DIR}/tpl/res/version.cpp")
 		# Assemble the file out.
 		set(_FileOut "${CMAKE_CURRENT_BINARY_DIR}/version.cpp")
 	endif ()
@@ -1524,7 +1524,7 @@ function(Sf_AddTestCoverageReport)
 	endif ()
 	# Add a test to generate the report.
 	add_test(NAME "${_arg_NAME}"
-		COMMAND "${SfBase_DIR}/bin/coverage-report.sh"
+		COMMAND "${CMAKE_CURRENT_LIST_DIR}/bin/coverage-report.sh"
 		# Set the coverage command set by the toolchain.
 		--gcov "${COVERAGE_COMMAND}"
 		--source "${CMAKE_CURRENT_BINARY_DIR}"
