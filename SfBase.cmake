@@ -390,7 +390,7 @@ function(Sf_AppendPath _Dir)
 		set(_var MODULE)
 	endif ()
 	# Get the real path with a drive in Windows when a UNC path is given.
-	Sf_GetFilenameComponent(_RealDir "${CMAKE_CURRENT_LIST_DIR}/${_Dir}" REALPATH)
+	Sf_GetFilenameComponent(_RealDir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_Dir}" REALPATH)
 	if (EXISTS "${_RealDir}")
 		set(_path "${CMAKE_${_var}_PATH}")
 		list(APPEND _path "${_RealDir}")
@@ -945,11 +945,11 @@ function(Sf_AddVersionResource _Target)
 	set(RC_Comments "Build on '${CMAKE_HOST_SYSTEM_NAME} ${CMAKE_HOST_SYSTEM_PROCESSOR} ${CMAKE_HOST_SYSTEM_VERSION}' (${CMAKE_C_COMPILER_ID})")
 	# Set input and output files for the generation of the actual config file.
 	if (WIN32)
-		set(_FileIn "${CMAKE_CURRENT_LIST_DIR}/tpl/res/version.rc")
+		set(_FileIn "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tpl/res/version.rc")
 		# Assemble the file out.
 		set(_FileOut "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
 	else ()
-		set(_FileIn "${CMAKE_CURRENT_LIST_DIR}/tpl/res/version.cpp")
+		set(_FileIn "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tpl/res/version.cpp")
 		# Assemble the file out.
 		set(_FileOut "${CMAKE_CURRENT_BINARY_DIR}/version.cpp")
 	endif ()
@@ -1524,7 +1524,7 @@ function(Sf_AddTestCoverageReport)
 	endif ()
 	# Add a test to generate the report.
 	add_test(NAME "${_arg_NAME}"
-		COMMAND "${CMAKE_CURRENT_LIST_DIR}/bin/coverage-report.sh"
+		COMMAND "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/bin/coverage-report.sh"
 		# Set the coverage command set by the toolchain.
 		--gcov "${COVERAGE_COMMAND}"
 		--source "${CMAKE_CURRENT_BINARY_DIR}"
@@ -1566,7 +1566,7 @@ function(Sf_AddExamples _Files _Prefix)
 		string(REPLACE "/" "-" _filename "${_filename}")
 		# When the file is relative prepend the list dir of the current project.
 		if (NOT IS_ABSOLUTE "${_file}")
-			set(_file "${CMAKE_CURRENT_LIST_DIR}/${_file}")
+			set(_file "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_file}")
 		endif ()
 		# Copy the file to the destination.
 		file(COPY_FILE "${_file}" "${SF_EXAMPLE_DIR}/${_Prefix}/${_filename}")
@@ -1646,7 +1646,7 @@ function(Sf_InstallSafe)
 			list(GET _arg_FILE ${_val_index} _dest_path)
 			install(CODE "
   if(NOT EXISTS \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_dest_path}\")
-   file(COPY_FILE \"${CMAKE_CURRENT_LIST_DIR}/${_src_file}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_dest_path}\")
+   file(COPY_FILE \"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_src_file}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_dest_path}\")
   else()
     message(STATUS \"Skipping existing file: ${_dest_path}\")
   endif()
@@ -1661,7 +1661,7 @@ function(Sf_InstallSafe)
 			get_filename_component(_file_name "${_src_file}" NAME)
 			install(CODE "
   if(NOT EXISTS \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_arg_DESTINATION}/${_file_name}\")
-    file(COPY_FILE \"${CMAKE_CURRENT_LIST_DIR}/${_src_file}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_arg_DESTINATION}/${_file_name}\")
+    file(COPY_FILE \"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_src_file}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${_arg_DESTINATION}/${_file_name}\")
   else()
     message(STATUS \"Skipping existing file: ${_arg_DESTINATION}/${_file_name}\")
   endif()
