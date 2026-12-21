@@ -14,23 +14,18 @@ which is picked up by the 'CMakePreses.json' file in the project root.
 if (NOT DEFINED SfBase_FOUND)
 
 	message(STATUS "Inject Before Project: ${CMAKE_CURRENT_LIST_FILE}")
-	# Set 'SfBase_FOUND' to make the include file do the final part.
-	cmake_language(
-		DEFER DIRECTORY "${CMAKE_SOURCE_DIR}"
-		CALL set SfBase_FOUND 3
-	)
-	# Make the project at the end include this script again.
-	cmake_language(
-		DEFER DIRECTORY "${CMAKE_SOURCE_DIR}"
-		#CALL include "${CMAKE_SOURCE_DIR}/cmake/SfFinal.cmake"
-		CALL include "${SfBase_DIR}/SfProjectInclude.cmake"
-	)
-
+	# Create cache variable accessible from every where to pass to a deferred call.
+	set(SF_FINAL_INCLUDE_FILE "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Variable for holding the current file for deferred calling")
+	# Append the cmake prefix path for finding our packages.
 	list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_LIST_DIR}")
 	# Package needed for Sf_GetGitTagVersion().
 	find_package(SfBase CONFIG REQUIRED)
 	# Package setting the correct tool chain according the host and SF_COMPILER.
 	find_package(SfToolChain CONFIG REQUIRED)
+	# Set 'SfBase_FOUND' to make the include file do the final part.
+	cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL set SfBase_FOUND 3)
+	# Make the project at the end include this script again.
+	cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include ${SF_FINAL_INCLUDE_FILE})
 	# Get the Git versions from the source directory repository of any tag, annotated or not.
 	Sf_GetGitTagVersion(_Versions "${CMAKE_SOURCE_DIR}" TRUE)
 	# Report the found Git tag found version.
