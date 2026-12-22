@@ -54,7 +54,7 @@ import ssl
 import uuid
 from enum import Enum, auto
 from string import Template
-from typing import List, Any, Dict, Optional
+from typing import List, Any, Dict, Optional, Callable
 from pathlib import Path
 from abc import ABC, abstractmethod
 from urllib.request import urlopen
@@ -200,6 +200,13 @@ SF_EXEC_DIR_SUFFIX=-gw
 WINEPATH=Z:\usr\x86_64-w64-mingw32\lib;Z:\usr\lib\gcc\x86_64-w64-mingw32\13-posix;${RUN_DIR}\lib\qt\win-${MACHINE}\${RUN_QT_VER}\mingw_64\bin
 ; Overrides QT_VER_DIR for subcommand 'run'.
 RUN_QT_VER_DIR=${RUN_DIR}/lib/qt/win-${MACHINE}/${RUN_QT_VER}
+; Prevent displaying Wine warnings.
+;WINEDEBUG=fixme-all
+; Special environment variable for this application when using it in Wine.
+SF_QT_LOGGING_RULES=qt.tts.*=true;qt.multimedia.*
+;SF_QT_LOGGING_RULES=qt.core.plugin.factoryloader.debug=true;qt.tts=true;qt.tts.app=true
+; Uset %% to escape a '%' character.
+SF_QT_MESSAGE_PATTERN="%%{if-category}%%{category}: %%{endif}%%{function}: %%{message}"
 
 ; Environment added when running wine natively to execute the Aarch64 cross-compiled targets.
 [env.ga@]
@@ -237,9 +244,7 @@ PATH=${HOME}/lib/qt/lnx-aarch64/${RUN_QT_VER}/gcc_64/bin:${HOME}/toolchain/lnx-$
 __inherit__=qt-12-fix
 SF_EXEC_DIR_SUFFIX=-gw
 ; Provides compiler std libraries to be found.
-WINEPATH=Z:\usr\x86_64-w64-mingw32\lib;Z:\usr\lib\gcc\x86_64-w64-mingw32\13-posix;
-# Optional for allowing the .exe files to be executed from Linux. Required compiler std libraries are also part of the Qt library.
-;WINEPATH=Z:\home\${USER}\lib\qt\win-${MACHINE}\${RUN_QT_VER}\mingw_64\bin;lib
+WINEPATH=Z:\usr\x86_64-w64-mingw32\lib;Z:\usr\lib\gcc\x86_64-w64-mingw32\13-posix;Z:\home\${USER}\lib\qt\win-${MACHINE}\${RUN_QT_VER}\mingw_64\bin;lib;${WINEPATH}
 ; Overrides QT_VER_DIR since Wine does not pass any 'QT_' prefixed variables.
 RUN_QT_VER_DIR=/home/${USER}/lib/qt/win-${MACHINE}/${RUN_QT_VER}
 
@@ -292,6 +297,7 @@ def is_debugger_active() -> bool:
 	# Check PEP 669 monitoring API (Python 3.14+)
 	mon = getattr(sys, "monitoring", None)
 	if mon is not None:
+		# noinspection broad-exception
 		try:
 			# Actually trying to access 'sys.monitoring.DEBUGGER_ID'.
 			if mon.get_tool(mon.DEBUGGER_ID) is not None:
@@ -366,17 +372,17 @@ def start_git_server(port: int) -> int:
 						cmd.append(translate_path(arg))
 					else:
 						cmd.append(arg)
-			# Execute Git and capture everything
-			logger.info(f"= Git server: {' '.join(cmd)}")
-			proc = subprocess.run(cmd, cwd=translate_path(payload['cwd']),
-				# Captures both stdout and stderr
-				capture_output=True,
-				# Keep as bytes for raw data transfer
-				text=False
-			)
-			# Prepare the response using hex encoding prevents JSON breakages.
-			response = {"exit_code": proc.returncode, "stdout": proc.stdout.hex(), "stderr": proc.stderr.hex()}
-			conn.sendall(json.dumps(response).encode('utf-8'))
+				# Execute Git and capture everything
+				logger.info(f"= Git server: {' '.join(cmd)}")
+				proc = subprocess.run(cmd, cwd=translate_path(payload['cwd']),
+					# Captures both stdout and stderr
+					capture_output=True,
+					# Keep as bytes for raw data transfer
+					text=False
+				)
+				# Prepare the response using hex encoding prevents JSON breakages.
+				response = {"exit_code": proc.returncode, "stdout": proc.stdout.hex(), "stderr": proc.stderr.hex()}
+				conn.sendall(json.dumps(response).encode('utf-8'))
 		finally:
 			conn.close()
 
@@ -690,6 +696,7 @@ def extract_by_url(url: str, dest_dir: str, new_dir_name: Optional[str] = None, 
 			tmp_path = tmp_file.name
 		# Verify digest if provided.
 		if digest:
+			# noinspection unresolved-references
 			computed_digest = sha256_hash.hexdigest()
 			expected_digest = digest.split(':', 1)[1] if ':' in digest else digest
 			if computed_digest != expected_digest:
@@ -991,7 +998,8 @@ def remove_tree(dir_name: Path) -> None:
 	:return: None
 	"""
 
-	def remove_readonly(func, path, exc_info):
+	# noinspection unused-parameter
+	def remove_readonly(func: Callable[..., Any], path: str, exc: BaseException) -> None:
 		"""
 		Change the file mode before deleting to allow deletion.
 		"""
@@ -1002,7 +1010,7 @@ def remove_tree(dir_name: Path) -> None:
 			# Retry the deletion.
 			func(path)
 
-	shutil.rmtree(dir_name, onerror=remove_readonly)
+	shutil.rmtree(dir_name, onexc=remove_readonly)
 
 
 def menu_selection(options: dict[Any, str], title: str | None = "Make a Selection", caption: str = "Select an option?"
@@ -1078,7 +1086,7 @@ def menu_selection(options: dict[Any, str], title: str | None = "Make a Selectio
 			std_scr.bkgd(' ', curses.color_pair(1))
 			std_scr.erase()
 			# Main Screen Title - Trimmed if needed
-			safe_title = title[:max(1, sw - 4)]
+			safe_title: str = title[:max(1, sw - 4)] if title else ""
 			if sw > 2:
 				std_scr.addstr(0, 1, f"{safe_title}", curses.A_BOLD | curses.color_pair(1))
 				std_scr.addstr(1, 1, "\u2500" * (sw - 2), curses.A_BOLD | curses.color_pair(1))
@@ -1385,7 +1393,7 @@ def expand_macros(preset: Optional[dict], value: Any, is_path: bool = False,
 		return [expand_macros(preset, v) for v in value]
 	if not isinstance(value, str):
 		return value
-	preset_name = preset.get("name", "unknown")
+	preset_name = preset.get("name", "unknown") if preset else "unknown"
 
 	def env_replacer(match):
 		"""Callback function for regular expression substitution."""
@@ -1484,7 +1492,7 @@ def get_merged_presets() -> dict:
 
 	def merge_preset_data(source: dict, destination: dict):
 		"""
-		Merges preset data from source into destination according to CMakePresets rules.
+		Merges preset data from source into destination according to CMakePresets.json rules.
 		"""
 		if not source:
 			return
@@ -1492,20 +1500,20 @@ def get_merged_presets() -> dict:
 			destination['version'] = max(destination.get('version', 1), source.get('version', 1))
 		if "cmakeMinimumRequired" in source:
 			destination['cmakeMinimumRequired'] = copy.deepcopy(source['cmakeMinimumRequired'])
-		for field in preset_type_fields:
-			if field in source:
-				destination.setdefault(field, [])
-				for p in source[field]:
+		for fld in preset_type_fields:
+			if fld in source:
+				destination.setdefault(fld, [])
+				for p in source[fld]:
 					if not isinstance(p, dict) or 'name' not in p:
 						continue
 					name = p['name']
 					# If a preset with the same name already exists, update in-place to preserve order.
-					for idx, existing in enumerate(destination[field]):
+					for idx, existing in enumerate(destination[fld]):
 						if existing.get('name') == name:
-							destination[field][idx] = copy.deepcopy(p)
+							destination[fld][idx] = copy.deepcopy(p)
 							break
 					else:
-						destination[field].append(copy.deepcopy(p))
+						destination[fld].append(copy.deepcopy(p))
 		if "vendor" in source:
 			destination.setdefault("vendor", {}).update(copy.deepcopy(source["vendor"]))
 
@@ -1638,6 +1646,7 @@ def select_preset(preset_type: PresetTypes | str | None = None) -> str | None:
 			for p in visible_presets:
 				name = p.get("name", "")
 				if type(preset_type) is str and preset_type != name:
+					# noinspection unreachable-code
 					logger.debug(f"# Skipping {pt.value} preset: {name}")
 					continue
 				display_name = p.get("displayName", "")
@@ -2618,7 +2627,7 @@ Choices are depended on the host platform:
 				queue += secs
 			return visited
 
-		config_vars = set()
+		config_vars: set[str] = set()
 		for cur_section in get_config_inheritance(section):
 			if CONFIG.has_section(cur_section):
 				for key in CONFIG[cur_section]:
@@ -2671,12 +2680,12 @@ Choices are depended on the host platform:
 	def install_toolchain(self, toolchain: str) -> bool:
 		"""Installs toolchains."""
 
-		def get_file_from_url(url: str, suffix: str | None = None) -> str:
+		def get_file_from_url(file_url: str, suffix: str | None = None) -> str:
 			"""Copies the file from the url to a temporary file."""
 			import requests
 			with (tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp):
 				try:
-					req = requests.get(url, stream=True)
+					req = requests.get(file_url, stream=True)
 					if not req.ok:
 						ex = FileNotFoundError(f"Failed to get file: {req.url}")
 						ex.add_note(f"Reason: {req.status_code} {req.reason}")
@@ -2732,7 +2741,7 @@ Choices are depended on the host platform:
 				logger.info("# Installing MSVC 2022 x86_64 compatible with the Qt library.")
 				# Download a Python file for downloading the MSVC.
 				py_file = get_file_from_url(
-					url="https://raw.githubusercontent.com/scanframe-org/sf-cygwin-bin/refs/heads/master/portable-msvc.py",
+					file_url="https://raw.githubusercontent.com/scanframe-org/sf-cygwin-bin/refs/heads/master/portable-msvc.py",
 					suffix=".py")
 				if run_command([sys.executable, py_file, "--vs", "2022", "--target", "x64", "--accept-license"],
 					cwd=install_dir, dbg_mode=DebugMode.REPORT_ONLY).returncode != 0:
@@ -2939,7 +2948,7 @@ Choices are depended on the host platform:
 			return
 		sources_content: str = f"""\
 Types: deb
-URIs: http://ports.ubuntu.com/ubuntu-ports
+URIs: https://ports.ubuntu.com/ubuntu-ports
 Suites: noble noble-updates noble-backports
 Components: main universe restricted multiverse
 Architectures: {arch_foreign}
@@ -2947,7 +2956,7 @@ Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 
 
 Types: deb
-URIs: http://ports.ubuntu.com/ubuntu-ports
+URIs: https://ports.ubuntu.com/ubuntu-ports
 Suites: noble-security
 Components: main universe restricted multiverse
 Architectures: {arch_foreign}
@@ -3225,6 +3234,9 @@ examples:
 			return 1
 		# Get the preset object.
 		preset = get_preset_by_name(PresetTypes.CONFIGURE, args.preset)
+		if preset is None:
+			logger.info(f"! Preset with name '{args.preset}' does not exist.")
+			return 1
 		# Populate RUN_ENV with environment variables from the preset to allow macro expansion.
 		env = preset.get("environment", {})
 		for var in env:
@@ -3420,8 +3432,8 @@ To Build and test the example project:
 		parser.print_help()
 		return 0
 	# When the first argument is not a subcommand insert the standard command.
-	if len(arguments) and not arguments[0] in parser._actions[0].choices:
-		arguments = [std_cmd.command] + arguments
+	if arguments and arguments[0] not in subparsers.choices:
+		arguments = [std_cmd.command, *arguments]
 	# When only the command is given show its help.
 	if len(arguments) == 1:
 		if arguments[0] in SubCommand.registry:
