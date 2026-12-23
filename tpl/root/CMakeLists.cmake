@@ -28,6 +28,10 @@ project("devops-shared"
 	LANGUAGES C CXX
 )
 
+# Set the C++ standard to 17 for all projects which is required for the SfCompiler package.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_C_STANDARD 17)
+
 # Check if the cmake is available and include it to maybe overrule CMakePresets.json cache variables.
 if (EXISTS "${CMAKE_CURRENT_LIST_DIR}/user.cmake")
 	include("${CMAKE_CURRENT_LIST_DIR}/user.cmake")
@@ -46,31 +50,14 @@ endif ()
 find_package(SfBuildCheck CONFIG REQUIRED)
 # When QT is required for building.
 if (SF_BUILD_QT)
-	# Get the Qt version from the 'SF_QT_VERSION' environment variable if possible.
-	Sf_ReadEnvironmentValue(_Version "SF_QT_VERSION")
-	# When not use the ini-file.
-	if (NOT _Version)
-		# Get the Qt version from the 'build.ini' file or the ENVVAR 'SF_QT_VERSION' or finally the passed default.
-		Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "qt-ver")
-	endif ()
 	# Install/fetch the Qt Libraries.
-	find_package(SfQtLibrary "${_Version}" CONFIG REQUIRED)
+	find_package(SfQtLibrary CONFIG REQUIRED)
 endif ()
-
-# Set the C++ standard to 17 for all projects which is required for the SfCompiler package.
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_C_STANDARD 17)
 
 # Show all information on the current toolchain and system and host.
 Sf_ToolChainInfo()
 
 if (SF_BUILD_TESTING)
-	# Pin the version for the SfCatch2 package other then the default.
-	Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "catch2-ver" DEFAULT "3.12.0")
-	find_package(SfCatch2 "${_Version}" CONFIG)
-	# Pin the version for the SfGoogleTest package other then the default.
-	Sf_ReadIniValue(_Version "${CMAKE_CURRENT_LIST_DIR}/build.ini" "config" "googletest-ver" DEFAULT "1.17.0")
-	find_package(SfGoogleTest "${_Version}" CONFIG REQUIRED)
 	# Prevents Catch2 from adding targets.
 	set_property(GLOBAL PROPERTY CTEST_TARGETS_ADDED 1)
 	# Enable the tests added with add_test.

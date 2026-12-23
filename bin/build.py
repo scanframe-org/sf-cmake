@@ -110,7 +110,7 @@ chore=patch,Chore
 test=none,Test Addition/Modification
 
 ; Section for optional include file which is merged.
-[__include__]
+[__include]
 user=user.ini
 nexus=.nexus-credentials.ini
 
@@ -566,7 +566,7 @@ def create_config_parser(ini_path: str, cfg: configparser.ConfigParser | None = 
 			file.write(INI_TEMPLATE)
 	if len(cfg.read(ini_path)) == 0:
 		logger.info(f": Unable to read file: {ini_path}")
-	if cfg.has_section(section := "__include__"):
+	if cfg.has_section(section := "__include"):
 		items = cfg.items(section)
 		cfg.remove_section(section)
 		for key, file in items:
@@ -614,8 +614,10 @@ CONFIG_PRESET = None
 SSHD_PORT = 8022
 # Name of the project subdirectory.
 PROJECT_SUBDIR = os.path.basename(RUN_DIR)
+# Get the ini-file path.
+BUILD_INI_PATH = os.path.join(RUN_DIR, str(os.path.splitext(os.path.basename(__file__))[0] + ".ini"))
 # Get the configuration of the script.
-CONFIG = create_config_parser(os.path.join(RUN_DIR, str(os.path.splitext(os.path.basename(__file__))[0] + ".ini")))
+CONFIG: configparser.ConfigParser = create_config_parser(BUILD_INI_PATH)
 # Directory to store the CMake library files.
 CMAKE_LIB_SUBDIR = ["cmake", "lib"]
 
@@ -769,6 +771,21 @@ def get_config_section(section: str, fail: bool = True) -> Dict[str, str]:
 		return {}
 	return dict(CONFIG.items(section))
 
+
+def set_config_section_key(section: str, key:str, value:str, write: bool = True):
+	"""
+	Sets a configuration section key value.
+	"""
+	# When the value does not change the value bailout early.
+	if CONFIG.get(section, key, fallback=None) == value:
+		return
+	CONFIG.set(section, key, value)
+	if write:
+		if not os.path.exists(BUILD_INI_PATH + ".bak"):
+			os.rename(BUILD_INI_PATH, BUILD_INI_PATH + ".bak")
+		filepath = os.path.join(RUN_DIR, BUILD_INI_PATH)
+		with open(filepath, 'w') as configfile:
+			CONFIG.write(configfile)
 
 def get_merged_config_section(section: str, fail: bool = True) -> Dict[str, str]:
 	"""
@@ -1527,7 +1544,6 @@ def get_merged_presets() -> dict:
 		if not os.path.exists(file_path) or canonical_path in visited_files:
 			return {}
 		visited_files.add(canonical_path)
-
 		with open(file_path, 'r') as f:
 			data = json.load(f)
 		result: dict = {}
@@ -3464,6 +3480,10 @@ if __name__ == "__main__":
 	_widen_console_buffer()
 	exitcode = 0
 	try:
+		# While in a pipeline check for the overriding Qt version.
+		if PARENT_ENV.get('CI', 'false') == 'true' and 'SF_QT_VERSION' in PARENT_ENV.keys():
+			set_config_section_key("config", "qt-ver", PARENT_ENV['SF_QT_VERSION'])
+		# Set the Qt version.
 		PARENT_ENV['RUN_QT_VER'] = get_config_section("config", fail=True).get("qt-ver", PARENT_ENV['RUN_QT_VER'])
 		# Change to the directory of this script.
 		os.chdir(RUN_DIR)

@@ -1,18 +1,20 @@
 # Import Qt common functions.
 include("${CMAKE_CURRENT_LIST_DIR}/SfQtLibrary.cmake")
+
 # Latest known and available version.
 set(PACKAGE_VERSION 6.12.0)
 
 # When no version was given use the default version set here above.
 if (PACKAGE_FIND_VERSION STREQUAL "")
-	set(PACKAGE_FIND_VERSION "${PACKAGE_VERSION}")
+	# Get the Qt version from the 'build.ini' file if possible and when not use the last known one.
+	Sf_ReadIniValue(PACKAGE_FIND_VERSION "${CMAKE_SOURCE_DIR}/build.ini" "config" "qt-ver" DEFAULT "${PACKAGE_VERSION}")
 endif ()
 
 # Find if the version of Qt when available.
 Sf_FindQtVersion(_AvailQtVer "${PACKAGE_FIND_VERSION}")
 # When the requested version is found, reassign the package version.
 if (_AvailQtVer)
-		set(PACKAGE_VERSION "${_AvailQtVer}")
+	set(PACKAGE_VERSION "${_AvailQtVer}")
 endif ()
 
 # Split the the package version string.

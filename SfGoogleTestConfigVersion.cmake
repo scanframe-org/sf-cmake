@@ -8,6 +8,11 @@
 
 ]]
 
+# When no version is requested get it from the ini-file.
+if (NOT PACKAGE_FIND_VERSION)
+	Sf_ReadIniValue(PACKAGE_FIND_VERSION "${CMAKE_SOURCE_DIR}/build.ini" "config" "googletest-ver" DEFAULT "1.17.0")
+endif ()
+
 # Pin the version once when nothing is cached yet, for versioned and unversioned calls.
 if ("${SF_LIB_GOOGLETEST_VERSION}" STREQUAL "")
 	if ("${PACKAGE_FIND_VERSION}" STREQUAL "")

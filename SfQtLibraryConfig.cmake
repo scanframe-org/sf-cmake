@@ -1,3 +1,8 @@
+# When already loaded bailout early.
+if (SfQtLibrary_FOUND)
+	return()
+endif ()
+
 include(SfQtLibrary)
 
 # Download the required library when not found.

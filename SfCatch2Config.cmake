@@ -1,3 +1,8 @@
+# Bailout early when already found.
+if (SfCatch2_FOUND)
+	return()
+endif ()
+
 # FetchContent added in CMake 3.11, downloads during the configure step
 include(FetchContent)
 # Set the folder for the IDE.

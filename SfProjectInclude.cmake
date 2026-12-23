@@ -13,7 +13,9 @@ which is picked up by the 'CMakePreses.json' file in the project root.
 
 if (NOT DEFINED SfBase_FOUND)
 
-	message(STATUS "Inject Before Project: ${CMAKE_CURRENT_LIST_FILE}")
+	list(APPEND CMAKE_MESSAGE_INDENT "Injected(before): ")
+
+	message(STATUS "${CMAKE_CURRENT_LIST_FILE}")
 	# Create cache variable accessible from every where to pass to a deferred call.
 	set(SF_FINAL_INCLUDE_FILE "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Variable for holding the current file for deferred calling")
 	# Append the cmake prefix path for finding our packages.
@@ -38,9 +40,12 @@ if (NOT DEFINED SfBase_FOUND)
 	Sf_VersionToString(SF_VERSION "${_Versions}")
 	unset(_Versions)
 
+	list(POP_BACK CMAKE_MESSAGE_INDENT)
+
 elseif (SfBase_FOUND STREQUAL "1")
 
-	message(STATUS "Inject After Project: ${CMAKE_CURRENT_LIST_FILE}")
+	list(APPEND CMAKE_MESSAGE_INDENT "Injected(after): ")
+	message(STATUS "${CMAKE_CURRENT_LIST_FILE}")
 	# Up the sentry value.
 	set(SfBase_FOUND 2)
 
@@ -66,20 +71,19 @@ elseif (SfBase_FOUND STREQUAL "1")
 	add_custom_target("exif" ALL)
 
 	if (SF_BUILD_QT)
-		# Get the Qt version from the 'build.ini' file or the ENVVAR 'SF_QT_VERSION' or finally the passed default.
-		Sf_ReadIniValue(_Version "${CMAKE_SOURCE_DIR}/build.ini" "config" "qt-ver"
-			ENVVAR "SF_QT_VERSION" DEFAULT "3.12.0")
-		# Install/fetch the Qt Libraries when ENV{QT_VER_DIR} is not set.
-		find_package(SfQtLibrary "${_Version}" CONFIG REQUIRED)
+		find_package(SfQtLibrary CONFIG REQUIRED)
 	endif ()
+
 	# Only override the project version from the Git tag when the project when one is set and the git version is greater.
 	if (NOT CMAKE_PROJECT_VERSION STREQUAL "" AND CMAKE_PROJECT_VERSION VERSION_LESS "${SF_GIT_TAG_VERSION}")
 		Sf_SetProjectVersions("${SF_GIT_TAG_VERSION}" CURRENT TOP_LEVEL)
 	endif ()
+	list(POP_BACK CMAKE_MESSAGE_INDENT)
 
 elseif (SfBase_FOUND STREQUAL "3")
 
-	message(STATUS "Inject Final: ${CMAKE_CURRENT_LIST_FILE}")
+	list(APPEND CMAKE_MESSAGE_INDENT "Injected(final): ")
+	message(STATUS "${CMAKE_CURRENT_LIST_FILE}")
 	# Set sentry.
 	set(SfBase_FOUND 3)
 
@@ -112,5 +116,6 @@ elseif (SfBase_FOUND STREQUAL "3")
 			include("${SF_CPACK_PREPARE_FILE}")
 		endif ()
 	endif ()
+	list(POP_BACK CMAKE_MESSAGE_INDENT)
 
 endif ()
